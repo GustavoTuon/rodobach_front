@@ -138,3 +138,29 @@ it('mounts details on demand and preserves unsaved input when collapsed',async()
  expect(input.value).toBe('unsaved');
  expect(content.mock.calls.every(([row])=>row.id==='a')).toBe(true);
 });
+
+it('payment shortcut preserves collapsed details, paid editing and permission visibility',()=>{
+ const pay=vi.fn(),content=vi.fn(()=>null);
+ const {container,rerender}=render(<ExpenseHistory records={[records[0]]} expandGroups onPayment={pay} renderRecord={content}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Registrar pagamento',exact:true}));
+ expect(pay).toHaveBeenCalledWith(records[0]);
+ expect(container.querySelector('.mp-expense-detail').open).toBe(false);
+ expect(content).not.toHaveBeenCalled();
+ rerender(<ExpenseHistory records={[{...records[0],paid:true}]} expandGroups onPayment={pay} reviewDisabled renderRecord={content}/>);
+ expect(screen.getByRole('button',{name:'Editar pagamento',exact:true}).disabled).toBe(true);
+ rerender(<ExpenseHistory records={records} expandGroups renderRecord={content}/>);
+ expect(screen.queryByRole('button',{name:/Registrar pagamento|Editar pagamento/})).toBeNull();
+});
+
+it.each([{permissions:{'pagamento-despesas':true},allowed:true},{permissions:{'conferencia-manutencao':true},allowed:false},{permissions:{'pagamento-despesas':true},readOnly:true,allowed:false}])('payment shortcut obeys permission $allowed / readOnly $readOnly',async({permissions,readOnly,allowed})=>{
+ HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ HTMLDialogElement.prototype.close=function(){this.open=false;};
+ window.RB_AUTH={getToken:()=>"test",me:vi.fn().mockResolvedValue({user:{id:42,login:'test',permissions,readOnly}})};
+ window.RB_API={listPlantao:vi.fn().mockResolvedValue({records:[records[0]]}),listVeiculosPlantao:vi.fn().mockResolvedValue({veiculos:[]}),listPlantaoPaymentMethods:vi.fn().mockResolvedValue({methods:[]})};
+ const {container}=render(<MaintenanceDemo/>);
+ await screen.findByRole('region',{name:'Filtros das despesas'});
+ fireEvent.click(container.querySelector('.mp-plate-group>summary'));
+ const button=screen.queryByRole('button',{name:'Registrar pagamento',exact:true});
+ expect(Boolean(button)).toBe(allowed);
+ if(allowed){fireEvent.click(button);expect(await screen.findByRole('dialog')).toBeTruthy();expect(container.querySelector('.mp-expense-detail').open).toBe(false);expect(window.RB_API.listPlantaoPaymentMethods).toHaveBeenCalledTimes(1);}
+});
