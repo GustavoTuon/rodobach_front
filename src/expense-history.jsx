@@ -35,7 +35,7 @@ function ExpenseDetails({children,renderContent}) {
   </details>;
 }
 
-export default function ExpenseHistory({records, isDriver, currentPlate, renderRecord, onReview, onUndoReview, onPosting, onCorrectAmount, onReimbursement, onReceipt, reviewDisabled=false, expandGroups=false}) {
+export default function ExpenseHistory({records, isDriver, currentPlate, renderRecord, onReview, onUndoReview, onPosting, onPayment, onCorrectAmount, onReimbursement, onReceipt, reviewDisabled=false, expandGroups=false}) {
   const sorted = [...records].sort((a,b)=>day(b).localeCompare(day(a)) || String(b.date).localeCompare(String(a.date)));
   function recordRows(rows) {
     return rows.map(row=><article className="mp-expense-row" key={row.id}>
@@ -48,11 +48,12 @@ export default function ExpenseHistory({records, isDriver, currentPlate, renderR
         <span className="mp-expense-toggle"><span className="mp-expense-view">Ver detalhes</span><span className="mp-expense-hide">Fechar detalhes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><span className="mp-sr-only"> de {row.service} em {day(row).split("-").reverse().join("/")}</span></span>
       </summary>
       </ExpenseDetails>
-      {(onReview || onUndoReview || onPosting || onReimbursement || onCorrectAmount) && <div className="mp-row-review">
+      {(onReview || onUndoReview || onPayment || onPosting || onReimbursement || onCorrectAmount) && <div className="mp-row-review">
         <span className={isExpenseChecked(row) ? "mp-review-done" : "mp-review-pending"}>
           {isExpenseChecked(row) ? `Conferido por ${row.checkedBy || "usuário autorizado"}${row.checkedAt ? ` em ${new Date(row.checkedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}` : ""}` : row.paid ? "Pago · conferência pendente" : "Conferência pendente"}
         </span>
-        <div>{onReceipt && row.hasReceipt && <button type="button" className="mp-review-receipt" onClick={()=>onReceipt(row)}>Abrir comprovante</button>}
+        <div>{onPayment && <button type="button" className="mp-review-receipt" disabled={reviewDisabled} onClick={()=>onPayment(row)}>{row.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
+          {onReceipt && row.hasReceipt && <button type="button" className="mp-review-receipt" onClick={()=>onReceipt(row)}>Abrir comprovante</button>}
           {onReimbursement && reimbursementOf(row).status !== "nao_aplicavel" && <button type="button" className="mp-review-receipt" disabled={reviewDisabled} onClick={()=>onReimbursement(row)}>{reimbursementOf(row).document ? "Editar reembolso" : "Lançar reembolso"}</button>}
           {onCorrectAmount && <button type="button" className="mp-review-receipt" disabled={reviewDisabled} onClick={()=>onCorrectAmount(row)}>Corrigir valor</button>}
           {onPosting && <button type="button" className="mp-review-receipt" disabled={reviewDisabled} onClick={()=>onPosting(row)}>{row.erpDocument ? "Editar vínculo ERP" : "Vincular documento ERP"}</button>}

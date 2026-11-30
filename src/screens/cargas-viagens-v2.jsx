@@ -1,3 +1,4 @@
+import {CargasPeriodFilter} from './cargas-period-filter.jsx';
 import { ForecastFields, ForecastBadge, ForecastDashboard, ForecastHistory, NotLoadedForm, NotLoadedReportButton } from "../cargas-acompanhamento.jsx";
 import { sameCargaDocumento } from "../carga-documentos.js";
 import { createPortal } from 'react-dom';
@@ -953,6 +954,7 @@ const CargasViagensV2 = ({ user }) => {
   const [pageSize, setPageSize] = useState(25);
   const [pageInfo, setPageInfo] = useState({ total: 0, totalPages: 1 });
   const [query, setQuery] = useState("");
+  const [listPeriod,setListPeriod]=useState({dateFrom:"",dateTo:""});
   const [status, setStatus] = useState("aguardando_viagem");
   const [financialStatus, setFinancialStatus] = useState("");
   const [forecastType,setForecastType] = useState("carregamento");
@@ -962,7 +964,7 @@ const CargasViagensV2 = ({ user }) => {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cargaFilters, setCargaFilters] = useState(emptyCargaFilters());
   const [filterOptions, setFilterOptions] = useState({ empresas: [], origens: [], ufsOrigem: [], destinos: [], ufsDestino: [], materiais: [], vendedores: [] });
-  useEffect(() => { setSelectedLoads([]); }, [tab, query, status, financialStatus, forecastLevel, forecastType, seller, cargaFilters.empresa, cargaFilters.origem, cargaFilters.ufOrigem, cargaFilters.destino, cargaFilters.ufDestino, cargaFilters.material]);
+  useEffect(() => { setSelectedLoads([]); }, [listPeriod.dateFrom,listPeriod.dateTo,tab, query, status, financialStatus, forecastLevel, forecastType, seller, cargaFilters.empresa, cargaFilters.origem, cargaFilters.ufOrigem, cargaFilters.destino, cargaFilters.ufDestino, cargaFilters.material]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null);
@@ -992,13 +994,14 @@ const CargasViagensV2 = ({ user }) => {
     if(background && loadInFlight.current!==null)return;
     const version = ++loadVersion.current;
     loadInFlight.current=version;
+    if(listPeriod.dateFrom && listPeriod.dateTo && listPeriod.dateFrom>listPeriod.dateTo){loadInFlight.current=null;setLoading(false);setError("Período inválido. Corrija as datas para atualizar a lista.");return;}
     if (!background) setLoading(true);
     setError("");
     if (refreshMeta || !metadataLoaded.current) {refreshMetadata();setForecastRevision(n=>n+1);}
     try {
       const request = tab === "cargas"
-        ? window.RB_API.listCargasV2({ q: query, status, alerta: forecastLevel, financeiro: financialStatus, responsavel: seller, ...cargaFilters, page, pageSize })
-        : window.RB_API.listViagensV2({ q: query, status, etapa: forecastType, alerta: forecastLevel, financeiro: financialStatus, responsavel: seller, page, pageSize });
+        ? window.RB_API.listCargasV2({ ...listPeriod, q: query, status, alerta: forecastLevel, financeiro: financialStatus, responsavel: seller, ...cargaFilters, page, pageSize })
+        : window.RB_API.listViagensV2({ ...listPeriod, q: query, status, etapa: forecastType, alerta: forecastLevel, financeiro: financialStatus, responsavel: seller, page, pageSize });
       const result = await request;
       if (version !== loadVersion.current) return;
       const rows = Array.isArray(result) ? result : result.items || [];
@@ -1013,7 +1016,7 @@ const CargasViagensV2 = ({ user }) => {
     const timer = setTimeout(load, 260);
     const refresh = setInterval(() => { if (!document.hidden) load(true, true); }, 60_000);
     return () => { clearTimeout(timer); clearInterval(refresh); loadVersion.current += 1; };
-  }, [tab, page, pageSize, query, status, financialStatus, forecastLevel, forecastType, seller, cargaFilters.empresa, cargaFilters.origem, cargaFilters.ufOrigem, cargaFilters.destino, cargaFilters.ufDestino, cargaFilters.material]);
+  }, [listPeriod.dateFrom,listPeriod.dateTo,tab, page, pageSize, query, status, financialStatus, forecastLevel, forecastType, seller, cargaFilters.empresa, cargaFilters.origem, cargaFilters.ufOrigem, cargaFilters.destino, cargaFilters.ufDestino, cargaFilters.material]);
   const saved = (kind, item) => {
     setModal(kind === "viagem" ? { type: "tripDone", item } : null);
     load(true);
@@ -1099,6 +1102,7 @@ const CargasViagensV2 = ({ user }) => {
       <label className="cv2-field"><span>Acompanhar previsão de</span><select value={forecastType} onChange={e=>{setForecastType(e.target.value);setForecastLevel("");setPage(1);}}><option value="carregamento">Carregamento</option><option value="viagem">Entrega / término</option></select></label>
       <ForecastDashboard kind={forecastType} selected={forecastLevel} revision={forecastRevision} onFilter={level=>{setPage(1);setStatus("");setFinancialStatus("");setForecastLevel(level);}}/>
     </>}
+    <CargasPeriodFilter value={listPeriod} kind={tab} onChange={value=>{setPage(1);setListPeriod(value);}} statusFiltered={Boolean(status||financialStatus||forecastLevel)} onAllStatuses={()=>{setPage(1);setStatus("");setFinancialStatus("");setForecastLevel("");}}/>
     <div className="cv2-toolbar"><div className="cv2-search"><Icon name="search" /><input value={query} onChange={(e) => { setPage(1); setQuery(e.target.value); }} placeholder={tab === "cargas" ? "Buscar carga, cliente, cidade, placa..." : "Buscar viagem, placa, motorista ou CT-e..."} /></div><div className="cv2-filters">
       <button className={!status && !financialStatus ? "active" : ""} onClick={() => { setPage(1); setForecastLevel(""); setStatus(""); setFinancialStatus(""); }}>Todas</button>
       {tab === "cargas" && <button className={status === "aguardando_viagem" ? "active" : ""} onClick={() => { setPage(1); setForecastLevel(""); setStatus("aguardando_viagem"); setFinancialStatus(""); }}>Somente carga</button>}
