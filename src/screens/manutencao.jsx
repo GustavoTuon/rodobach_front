@@ -1,3 +1,4 @@
+import MaintenanceProducts from "./maintenance-products.jsx";
 import MaintenanceAudit from "./maintenance-audit.jsx";
 const EMPTY_FORM = {
   selecionadas: [], // [{ placa, km_atual }]
@@ -1200,6 +1201,7 @@ function CheckBox({ checked, indeterminate }) {
 
 // ── Tela principal ────────────────────────────────────────────────────────────
 function ManutencaoMensagens() {
+  const [showProducts, setShowProducts] = React.useState(false);
   const [showAudit, setShowAudit] = React.useState(false);
   const [auditPlan, setAuditPlan] = React.useState(null);
   const [auditRevision, setAuditRevision] = React.useState(0);
@@ -1725,6 +1727,7 @@ function ManutencaoMensagens() {
           <button className="btn" onClick={() => showAudit ? setShowAudit(false) : openAudit()}>
             {showAudit ? "Fechar auditoria" : "Auditoria e envios"}
           </button>
+          <button className="btn" onClick={() => setShowProducts(value => !value)}>{showProducts ? "Fechar lançamentos ERP" : "Lançamentos da OS externa"}</button>
           <button className="btn" onClick={abrirRegistro}>
             <Icon name="wrench" size={14} /> Registrar serviço
           </button>
@@ -1734,6 +1737,7 @@ function ManutencaoMensagens() {
         </div>
       </div>
 
+      {showProducts && <MaintenanceProducts api={RB_API} onConfirmed={carregar} />}
       <div ref={auditRef}>
         {showAudit && <MaintenanceAudit api={RB_API} revision={auditRevision} plan={auditPlan} onClearPlan={() => setAuditPlan(null)} />}
       </div>

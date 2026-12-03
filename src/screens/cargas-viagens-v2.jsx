@@ -123,7 +123,7 @@ export function Cv2QuoteModal({ onClose }) {
   useEffect(() => {
     let active = true;
     setLoading(true); setError(""); setResult(null);
-    window.RB_API.consultarCotacaoFretesV2({ meses: "24", ...paging })
+    window.RB_API.consultarCotacaoFretesV2({ meses: "24", includeSummary: true, ...paging })
       .then(data => { if (active) setResult(data); })
       .catch(err => { if (active) setError(cv2Error(err)); })
       .finally(() => { if (active) setLoading(false); });
@@ -133,7 +133,7 @@ export function Cv2QuoteModal({ onClose }) {
     <div className="cv2-modal-body cv2-quote-body">
       {loading && <div role="status" className="cv2-quote-loading">Carregando histórico de fretes...</div>}
       {error && <div role="alert" className="cv2-alert error">{error} <button type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></div>}
-      <QuoteHistoryGrid fretes={result?.fretes || []} loading={loading || Boolean(error)} paging={{ ...paging, hasMore: Boolean(result?.hasMore) }} onPagingChange={update => setPaging(current => ({ ...current, ...update }))} />
+      <QuoteHistoryGrid totalFiltrado={result?.totalFiltrado} fretes={result?.fretes || []} loading={loading || Boolean(error)} paging={{ ...paging, hasMore: Boolean(result?.hasMore) }} onPagingChange={update => setPaging(current => ({ ...current, ...update }))} />
     </div>
   </Cv2Modal>;
 }
