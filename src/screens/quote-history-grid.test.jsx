@@ -41,9 +41,9 @@ it('solicita páginas e filtros globais ao servidor', async () => {
   fireEvent.change(screen.getByLabelText('Linhas por página'), { target: { value: '50' } });
   expect(onPagingChange).toHaveBeenLastCalledWith({ pageSize: 50, page: 1 });
   fireEvent.click(screen.getByRole('button', { name: 'Filtrar Origem' }));
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Içara' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Pesquisar em Origem' }), { target: { value: 'Içara' } });
   fireEvent.click(await screen.findByLabelText('IÇARA/SC'));
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'sangao' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Pesquisar em Origem' }), { target: { value: 'sangao' } });
   fireEvent.click(await screen.findByLabelText('SANGÃO/SC'));
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
   expect(onPagingChange).toHaveBeenLastCalledWith({ filters: { origem: ['IÇARA/SC', 'SANGÃO/SC'] }, page: 1 });
@@ -88,4 +88,41 @@ it('searches accents and cancels uncommitted selections', () => {
   fireEvent.click(within(menu).getByLabelText('IÇARA/SC'));
   fireEvent.click(within(menu).getByText('Cancelar'));
   expect(screen.getByText('3 de 3 fretes')).toBeTruthy();
+});
+
+it('soma seleção entre páginas sem confundir com o total filtrado e permite limpar', () => {
+  const paging = { page: 1, pageSize: 25, filters: {}, sort: { field: 'data', direction: 'desc' } };
+  const props = { paging, onPagingChange: vi.fn(), totalFiltrado: { quantidade: 3, total: 13000 } };
+  const { rerender } = render(<QuoteHistoryGrid {...props} fretes={[rows[0]]} />);
+  fireEvent.click(screen.getByLabelText('Selecionar frete 1'));
+  expect(screen.getByLabelText('Total selecionado').textContent).toContain('900,00');
+  expect(screen.getByLabelText('Total filtrado').textContent).toContain('13.000,00');
+  rerender(<QuoteHistoryGrid {...props} paging={{ ...paging, page: 2 }} fretes={[rows[1], rows[2]]} />);
+  fireEvent.click(screen.getByLabelText('Selecionar esta página'));
+  expect(screen.getByLabelText('Total selecionado').textContent).toContain('13.000,00');
+  expect(screen.getByLabelText('Total selecionado').textContent).toContain('1 fora desta página');
+  fireEvent.click(screen.getByLabelText('Selecionar esta página'));
+  expect(screen.getByLabelText('Total selecionado').textContent).toContain('900,00');
+  rerender(<QuoteHistoryGrid {...props} fretes={[rows[0]]} />);
+  expect(screen.getByLabelText('Selecionar frete 1').checked).toBe(true);
+  fireEvent.click(screen.getByText('Limpar seleção'));
+  expect(screen.getByLabelText('Total selecionado').textContent).toContain('0 fretes selecionados');
+});
+it('aplica intervalo preservando os filtros e valida datas invertidas', () => {
+  const onPagingChange = vi.fn();
+  const filters = { placa: ['ABC1D23'], origem: ['IÇARA/SC'] };
+  render(<QuoteHistoryGrid fretes={[]} paging={{page:3, pageSize:25, filters, sort:{field:'data',direction:'desc'}}} onPagingChange={onPagingChange} />);
+  fireEvent.change(screen.getByLabelText('Data inicial'), { target: { value: '2026-11-10' } });
+  fireEvent.change(screen.getByLabelText('Data final'), { target: { value: '2026-11-25' } });
+  fireEvent.click(screen.getByText('Buscar fretes'));
+  expect(onPagingChange).toHaveBeenLastCalledWith({inicio:'2026-11-10',fim:'2026-11-25',filters,page:1});
+  fireEvent.change(screen.getByLabelText('Data final'), { target: { value: '2026-11-01' } });
+  fireEvent.click(screen.getByText('Buscar fretes'));
+  expect(screen.getByRole('alert').textContent).toContain('posterior');
+  expect(onPagingChange).toHaveBeenCalledTimes(1);
+});
+it('não mostra valores transitórios como totais definitivos durante carregamento', () => {
+  render(<QuoteHistoryGrid fretes={rows} loading totalFiltrado={{quantidade:3,total:13000}} paging={{page:1,pageSize:25,filters:{},sort:{field:'data',direction:'desc'}}} onPagingChange={()=>{}} />);
+  expect(screen.getByLabelText('Total filtrado').textContent).not.toContain('13.000');
+  expect(screen.getByLabelText('Selecionar esta página').disabled).toBe(true);
 });

@@ -502,6 +502,8 @@ window.RB_API = {
       body: JSON.stringify(payload),
     }),
   listManutencaoAuditoria: (filters = {}) => apiRequest(`/manutencao/auditoria?${new URLSearchParams(filters)}`),
+  listMaintenanceProducts: (filters = {}) => apiRequest(`/manutencao/produtos-erp?${new URLSearchParams(filters)}`),
+  confirmMaintenanceProduct: payload => apiRequest('/manutencao/produtos-erp/confirmar', {method:'POST', body:JSON.stringify(payload)}),
   listManutencao: () => apiRequest("/manutencao"),
   listRegistrosManutencao: (placa = "") =>
     apiRequest(`/manutencao/registros${buildQuery(placa ? { placa } : {})}`),
