@@ -1,4 +1,5 @@
 import { GlobalLoading } from "./global-loading.jsx";
+import { ResumeRefresh } from "./resume-refresh.jsx";
 import { beginLoadingActivity } from "./loading-activity.js";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -10,7 +11,7 @@ const loadingHost = document.createElement("div");
 loadingHost.id = "global-loading";
 document.body.appendChild(loadingHost);
 const loadingRoot = ReactDOM.createRoot(loadingHost);
-loadingRoot.render(<GlobalLoading />);
+loadingRoot.render(<><GlobalLoading /><ResumeRefresh /></>);
 const finishStartup = beginLoadingActivity();
 if (import.meta.hot) import.meta.hot.dispose(() => { loadingRoot.unmount(); loadingHost.remove(); finishStartup(); });
 
