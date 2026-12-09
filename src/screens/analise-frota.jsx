@@ -1,4 +1,6 @@
 import {FuelInsights, exportFuelCsv} from './fuel-insights.jsx';
+import {FuelKmReview} from './fuel-km-review.jsx';
+import {FuelNavigation} from './fuel-navigation.jsx';
 function afTodayISO() {
   const d = new Date();
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
@@ -575,7 +577,7 @@ const AnaliseFrota = ({ modoAbastecimento = false } = {}) => {
   const [dataInicio, setDataInicio] = React.useState(defaultPeriod.start);
   const [dataFim, setDataFim] = React.useState(defaultPeriod.end);
   const [placa, setPlaca] = React.useState("");
-  const [combustivel, setCombustivel] = React.useState("diesel");
+  const [combustivel, setCombustivel] = React.useState("todos");
   const [fuelOptions, setFuelOptions] = React.useState({placas:[],combustiveis:[]});
   const [centro, setCentro] = React.useState("");
   const [fornecedor, setFornecedor] = React.useState("");
@@ -585,7 +587,7 @@ const AnaliseFrota = ({ modoAbastecimento = false } = {}) => {
   const [tipoCusto, setTipoCusto] = React.useState("");
   const [situacao, setSituacao] = React.useState("");
   const [showAdvanced, setShowAdvanced] = React.useState(false);
-  const [filters, setFilters] = React.useState({ dataInicio:defaultPeriod.start, dataFim:defaultPeriod.end, proprietario:"frota", combustivel:"diesel" });
+  const [filters, setFilters] = React.useState({ dataInicio:defaultPeriod.start, dataFim:defaultPeriod.end, proprietario:"frota", combustivel:"todos" });
   const [data, setData] = React.useState(null);
   const [filterOptions, setFilterOptions] = React.useState({ placas: [], centros: [], tipos: [], situacoes: [], fornecedores: [] });
   const [loading, setLoading] = React.useState(false);
@@ -632,9 +634,9 @@ const AnaliseFrota = ({ modoAbastecimento = false } = {}) => {
     const range = modoAbastecimento ? afPreviousMonthRange() : { start:afDaysAgoISO(120), end:afTodayISO() };
     const start = range.start;
     const end = range.end;
-    setCombustivel("diesel");setDataInicio(start); setDataFim(end); setPlaca(""); setCentro(""); setFornecedor("");
+    setCombustivel("todos");setDataInicio(start); setDataFim(end); setPlaca(""); setCentro(""); setFornecedor("");
     setModelo(""); setMarca(""); setAno(""); setTipoCusto(""); setSituacao("");
-    setFilters({ dataInicio:start, dataFim:end, proprietario:"frota", combustivel:"diesel" });
+    setFilters({ dataInicio:start, dataFim:end, proprietario:"frota", combustivel:"todos" });
   };
 
   const geral = data?.visaoGeral || {};
@@ -746,15 +748,16 @@ const AnaliseFrota = ({ modoAbastecimento = false } = {}) => {
 
         {fuel.falhaTelemetria && <div className="fb-method-note" role="alert">Histórico diário indisponível. Não foi possível calcular as médias.</div>}
         {fuel.filtroPostoAtivo && <div className="fb-method-note">Retire o filtro de fornecedor para comparar o consumo dos veículos.</div>}
-        <div className="fb-view-toggle">
+        {modoAbastecimento ? <FuelNavigation value={fuelView} onChange={setFuelView} alerts={abastecimento.kmConferencia?.alertas.length}/> : <div className="fb-view-toggle">
           <button className={`btn${fuelView === "veiculos" ? " primary" : ""}`} onClick={() => setFuelView("veiculos")}>Radar de consumo</button>
+          {modoAbastecimento && <button className={`btn${fuelView === "km" ? " primary" : ""}`} onClick={()=>setFuelView("km")}>Conferir KM{abastecimento.kmConferencia ? ` (${abastecimento.kmConferencia.alertas.length})` : ''}</button>}
           <button className={`btn${fuelView === "diario" ? " primary" : ""}`} onClick={() => {if(modoAbastecimento){setDetail("abastecimento");return;}setHistoryPlate(""); setFuelView("diario");}}>{modoAbastecimento ? "KM dos abastecimentos" : "Hodômetro diário"}</button>
           <button className={`btn${fuelView === "graficos" ? " primary" : ""}`} onClick={() => setFuelView("graficos")}><Icon name="chart" size={13}/> Gráficos</button>
           <button className={`btn${fuelView === "tabela" ? " primary" : ""}`} onClick={() => setFuelView("tabela")}><Icon name="file" size={13}/> Tabela de postos</button>
           <button className={`btn${fuelView === "matriz" ? " primary" : ""}`} onClick={() => setFuelView("matriz")}><Icon name="dashboard" size={13}/> Matriz</button>
-        </div>
+        </div>}
         {fuelView === "veiculos" && <FuelInsights key={JSON.stringify(filters)} data={abastecimento} onHistory={selected => {if(modoAbastecimento){setDetail({type:"veiculo",placa:selected});return;}setHistoryPlate(selected); setFuelView("diario");}} onReview={selected => setDetail({type:"veiculo", placa:selected})}/>}
-        {fuelView === "diario" ? <FuelDailyHistory key={JSON.stringify(filters)} rows={(abastecimento.historicoKm || []).filter(r=>!historyPlate || r.placa===historyPlate)}/> : fuelView === "veiculos" ? null : fuelView === "tabela" ? (
+        {fuelView === "km" ? <FuelKmReview key={JSON.stringify(filters)} data={abastecimento.kmConferencia} period={abastecimento.period}/> : fuelView === "diario" ? <FuelDailyHistory key={JSON.stringify(filters)} rows={(abastecimento.historicoKm || []).filter(r=>!historyPlate || r.placa===historyPlate)}/> : fuelView === "veiculos" ? null : fuelView === "tabela" ? (
           <BIPanel title="Comparativo completo dos postos" meta={`${postos.length} postos no período · clique nos títulos para ordenar`} className="fb-fuel-table-view" action={
             <div className="fb-view-toggle">
               <button className={`btn${postoOrder === "gasto" ? " primary" : ""}`} onClick={() => setPostoOrder("gasto")}>Maior gasto</button>
@@ -1131,18 +1134,19 @@ const AnaliseFrota = ({ modoAbastecimento = false } = {}) => {
             </div>
           )}
           {modoAbastecimento && (
-            <button className="btn primary" style={{ height:38, padding:"0 16px", fontWeight:700 }} onClick={() => setDetail("abastecimento")}>
-              <Icon name="file" size={15}/> Revisar todos os abastecimentos
+            <button className="btn" style={{ height:38, padding:"0 16px" }} onClick={() => setDetail("abastecimento")}>
+              <Icon name="file" size={15}/> Ver abastecimentos
             </button>
           )}
         </div>
 
         <div className={`fb-filters-bar ${modoAbastecimento ? "fi-filter-layout" : ""}`}>
-          {modoAbastecimento && <div className="fi-presets">{[[1,"Mês anterior fechado"],[3,"Últimos 3 meses fechados"],[6,"Últimos 6 meses fechados"]].map(([months,label])=><button className="btn" key={months} onClick={()=>{
+          {modoAbastecimento && <div className="fi-presets"><label className="fuel-period-preset"><span>Período rápido</span><select aria-label="Período rápido" value="" onChange={event=>{
+            const months=Number(event.target.value);if(!months)return;
             const now=new Date(); const start=new Date(now.getFullYear(),now.getMonth()-months,1); const end=new Date(now.getFullYear(),now.getMonth(),0);
             const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
             setDataInicio(iso(start));setDataFim(iso(end));setFilters({...filters,placa,combustivel,centro,fornecedor,modelo,marca,ano,dataInicio:iso(start),dataFim:iso(end)});
-          }}>{label}</button>)}<button className="btn" disabled={loading || !abastecimento.lancamentos?.length} onClick={()=>exportFuelCsv(abastecimento.lancamentos)}>Exportar CSV (Excel)</button></div>}
+          }}><option value="" disabled>Selecionar período</option><option value="1">Mês anterior fechado</option><option value="3">Últimos 3 meses fechados</option><option value="6">Últimos 6 meses fechados</option></select></label><button className="btn fuel-export" disabled={loading || !abastecimento.lancamentos?.length} onClick={()=>exportFuelCsv(abastecimento.lancamentos)}>Exportar CSV (Excel)</button></div>}
 
           <div className="fb-filters-row">
             <div className="fb-field"><label>Início</label><input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)}/></div>
