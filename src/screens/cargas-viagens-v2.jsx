@@ -506,7 +506,7 @@ export function Cv2CteModal({ carga, onClose, onSaved }) {
       <div className="cv2-cte-results">
       {results.map((item) => <button type="button" className="cv2-cte-result" role={batch ? "checkbox" : undefined} aria-checked={batch ? selected.some(doc => same(doc, item)) || documents.some(doc => same(doc, item)) : undefined} disabled={saving || loading || (batch && documents.some(doc => same(doc, item)))} key={`${item.tipo}-${item.empresa}-${item.serie}-${item.numero}`} onClick={() => batch ? setSelected(current => current.some(doc => same(doc, item)) ? current.filter(doc => !same(doc, item)) : [...current, item]) : select(item)}>
         {batch && <span aria-hidden="true">{documents.some(doc => same(doc, item)) ? "Já vinculado" : selected.some(doc => same(doc, item)) ? "☑" : "☐"}</span>}
-        <div><strong>{item.tipo || "CT-e"} {item.numero}{item.serie ? ` · Série ${item.serie}` : ""}{item.empresa ? ` · Empresa ${item.empresa}` : ""}</strong><span>{item.cliente}{item.emissao ? ` · Emissão ${cv2Date(item.emissao)}` : ""}</span></div><div><span>{item.placa || "Sem placa"}</span><b>{(item.notas || []).length} NF-e</b></div>
+        <div><strong>{item.tipo || "CT-e"} {item.numero}{item.serie ? ` · Série ${item.serie}` : ""}{item.empresa ? ` · Empresa ${item.empresa}` : ""}</strong><span>Tomador: {item.cliente || "Não informado"}{item.emissao ? ` · Emissão ${cv2Date(item.emissao)}` : ""}</span></div><div><span>{item.placa || "Sem placa"}</span><b>{(item.notas || []).length} NF-e</b></div>
       </button>)}
       </div>
       {hasMore && <button type="button" className="btn" disabled={loading || saving} onClick={() => search(true)}>{loading ? "Buscando..." : "Carregar mais resultados"}</button>}

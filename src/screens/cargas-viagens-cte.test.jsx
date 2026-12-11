@@ -4,6 +4,25 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 afterEach(cleanup);
+it('identifica o tomador do orçamento sem substituir os dados da carga ao vincular', async () => {
+  window.React = React;
+  const { Cv2CteModal } = await import('./cargas-viagens-v2.jsx');
+  const carga = {id:4639,codigo:'C-004639',cliente:'FARICAR',tomadorServico:'FARINGA',documentos:[]};
+  window.RB_API = {
+    searchViagemDocumentos: vi.fn(async () => [{tipo:'Orçamento',numero:'1355',empresa:'2',serie:'O',cliente:'FARINGA NUTRICAO ANIMAL LTDA',notas:[]}]),
+    saveCargaDocumentosV2: vi.fn(async () => carga),
+  };
+  render(<Cv2CteModal carga={carga} onClose={()=>{}} onSaved={()=>{}} />);
+  fireEvent.change(screen.getByPlaceholderText('Ex.: 4030'), {target:{value:'1355'}});
+  fireEvent.click(screen.getByRole('button', {name:'Pesquisar'}));
+  fireEvent.click((await screen.findByText('Tomador: FARINGA NUTRICAO ANIMAL LTDA')).closest('button'));
+  fireEvent.click(screen.getByRole('button', {name:'Vincular documentos'}));
+  await waitFor(() => expect(window.RB_API.saveCargaDocumentosV2).toHaveBeenCalledWith(4639, [
+    {tipo:'Orçamento',numero:'1355',empresa:'2',serie:'O',chave:undefined,observacoes:undefined},
+  ]));
+  expect(carga.cliente).toBe('FARICAR');
+  expect(carga.tomadorServico).toBe('FARINGA');
+});
 it('busca placas cadastradas e usa a placa escolhida na consulta em lote', async () => {
   window.React = React;
   const { Cv2CteModal } = await import('./cargas-viagens-v2.jsx');
