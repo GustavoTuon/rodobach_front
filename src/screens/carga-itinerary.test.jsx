@@ -2,13 +2,91 @@
 import React from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {buildItinerary,itineraryHtml,volumesSummary} from '../carga-itinerary.js';
+import {buildItinerary,serializeItinerary,itineraryHtml,volumesSummary} from '../carga-itinerary.js';
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
+it('salva ordem, revisão e extras e restaura após desmontar e reabrir',async()=>{
+  window.React=React;window.Icon=()=>null;
+  let persisted=[];
+  window.RB_API={
+    getViagemV2:vi.fn(async()=>({id:1,cargas:[{id:1}],itinerario:persisted})),
+    getCargaV2:vi.fn(async()=>load),listItineraryExtras:vi.fn(async()=>[]),
+    saveItineraryExtra:vi.fn(async description=>({id:'42',description})),
+    saveViagemItinerario:vi.fn(async(id,data)=>{persisted=structuredClone(data);}),
+  };
+  const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
+  const first=render(<Cv2ItineraryButton viagemId={1}/>);
+  fireEvent.click(screen.getByText('Itinerário / conferência'));
+  await screen.findByText('Entrega · Entrega final');
+  fireEvent.click(screen.getByLabelText('Subir parada 3'));
+  fireEvent.click(screen.getByText('Adicionar volume extra'));
+  fireEvent.change(screen.getByLabelText('Descrição do volume extra'),{target:{value:'Envelope'}});
+  fireEvent.click(screen.getByText('Incluir extra'));
+  await screen.findByLabelText('Remover extra Envelope');
+  fireEvent.click(screen.getByLabelText('Revisar parada 2'));
+  fireEvent.click(screen.getByText('Fechar'));
+  await waitFor(()=>expect(screen.queryByText('Itinerário de conferência')).toBeNull());
+  first.unmount();
+  render(<Cv2ItineraryButton viagemId={1}/>);
+  fireEvent.click(screen.getByText('Itinerário / conferência'));
+  await screen.findByText('Extra: Envelope · 1 volume(s)');
+  expect(screen.getByLabelText('Revisar parada 2').getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelectorAll('.cv2-itinerary-list li')[1].textContent).toContain('Entrega final');
+  fireEvent.click(screen.getByLabelText('Remover extra Envelope'));
+  await waitFor(()=>expect(persisted.flatMap(stop=>stop.extras)).toEqual([]));
+});
+it('mantém edição aberta se salvar falhar e permite tentar novamente',async()=>{
+  window.React=React;window.Icon=()=>null;
+  const save=vi.fn().mockRejectedValueOnce(new Error('Sem conexão')).mockResolvedValue({});
+  window.RB_API={getViagemV2:vi.fn(async()=>({cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>load),listItineraryExtras:vi.fn(async()=>[]),saveViagemItinerario:save};
+  const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
+  render(<Cv2ItineraryButton viagemId={1}/>);
+  fireEvent.click(screen.getByText('Itinerário / conferência'));
+  await screen.findByText('Entrega · Entrega final');
+  fireEvent.click(screen.getByLabelText('Revisar parada 1'));
+  await screen.findByText('Salvar novamente');
+  fireEvent.click(screen.getByText('Fechar'));
+  expect(screen.getByText('Itinerário de conferência')).toBeTruthy();
+  fireEvent.click(screen.getByText('Salvar novamente'));
+  await screen.findByText('Itinerário salvo.');
+  fireEvent.click(screen.getByText('Fechar'));
+  await waitFor(()=>expect(screen.queryByText('Itinerário de conferência')).toBeNull());
+  expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+});
+it('reconcilia cargas atuais sem restaurar dados antigos de paradas alteradas',()=>{
+  const stops=buildItinerary([load]).reverse().map(stop=>({...stop,reviewed:true,extras:[]}));
+  const saved=serializeItinerary(stops);
+  const current=buildItinerary([{...load,destino:'Novo destino'},{...load,id:2}],saved);
+  expect(current[0].cidade).toBe('Novo destino');
+  expect(current[0].reviewed).toBeUndefined();
+  expect(current[1].reviewed).toBe(true);
+  expect(current).toHaveLength(6);
+  expect(buildItinerary([],saved)).toEqual([]);
+});
+it('serializa edições rápidas e espera a última gravação antes de fechar',async()=>{
+  window.React=React;window.Icon=()=>null;
+  let release;
+  const save=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;})).mockResolvedValue({});
+  window.RB_API={getViagemV2:vi.fn(async()=>({cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>load),listItineraryExtras:vi.fn(async()=>[]),saveViagemItinerario:save};
+  const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
+  render(<Cv2ItineraryButton viagemId={1}/>);
+  fireEvent.click(screen.getByText('Itinerário / conferência'));
+  await screen.findByText('Entrega · Entrega final');
+  fireEvent.click(screen.getByLabelText('Revisar parada 1'));
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByLabelText('Revisar parada 2'));
+  fireEvent.click(screen.getByText('Fechar'));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Itinerário de conferência')).toBeTruthy();
+  release({});
+  await waitFor(()=>expect(screen.queryByText('Itinerário de conferência')).toBeNull());
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1][1].filter(stop=>stop.reviewed)).toHaveLength(2);
+});
 it('sugere cadastro existente, soma itens repetidos e preserva o formulário em falha',async()=>{
   window.React=React;window.Icon=()=>null;
   const item={id:'42',description:'Máquina de cartão'};
   const save=vi.fn(async()=>item);
-  window.RB_API={listItineraryExtras:vi.fn(async()=>[item]),saveItineraryExtra:save,getViagemV2:vi.fn(async()=>({id:1,cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>load)};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),listItineraryExtras:vi.fn(async()=>[item]),saveItineraryExtra:save,getViagemV2:vi.fn(async()=>({id:1,cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>load)};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   render(<Cv2ItineraryButton viagemId={1} />);
   fireEvent.click(screen.getByText('Itinerário / conferência'));
@@ -34,7 +112,7 @@ it('sugere cadastro existente, soma itens repetidos e preserva o formulário em 
 it('abre fora do rodapé da viagem e fecha sem fechar os detalhes',async()=>{
   window.React=React;window.Icon=()=>null;
   const trip={id:1,numero:'V-1',cargas:[{id:1,documentos:[]}]};
-  window.RB_API={listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>trip),getCargaV2:vi.fn(async()=>({id:1,paradas:[]}))};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>trip),getCargaV2:vi.fn(async()=>({id:1,paradas:[]}))};
   const closeTrip=vi.fn();
   const {Cv2TripDetails}=await import('./cargas-viagens-v2.jsx');
   render(<Cv2TripDetails viagem={trip} onClose={closeTrip} />);
@@ -51,7 +129,7 @@ const load={id:1,codigo:'C-1',cliente:'Coleta',clienteFinal:'Entrega final',orig
 it('duplica volumes da carga e permite editar volumes da entrega antes de salvar',async()=>{
   window.React=React;window.Icon=()=>null;
   const save=vi.fn(async()=>({id:2}));
-  window.RB_API={listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),createCargaV2:save};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),createCargaV2:save};
   const {Cv2CargaForm}=await import('./cargas-viagens-v2.jsx');
   render(<Cv2CargaForm duplicateFrom={load} onClose={()=>{}} onSaved={()=>{}} />);
   expect(screen.getByLabelText('Quantidade de volumes').value).toBe('23');
@@ -77,7 +155,7 @@ it('distribui total nas entregas sem duplicar; preserva pendências e não expõ
 });
 it('permite revisar ordem e imprimir dados completos das cargas',async()=>{
   window.React=React;window.Icon=()=>null;
-  window.RB_API={listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   const popup={document:{write:vi.fn(),close:vi.fn(),getElementById:()=>null}};
   vi.spyOn(window,'open').mockReturnValue(popup);
@@ -91,7 +169,7 @@ it('permite revisar ordem e imprimir dados completos das cargas',async()=>{
   expect(window.RB_API.getCargaV2).toHaveBeenCalledWith(1);
 });
 it('não libera impressão parcial quando uma carga falha',async()=>{
-  window.React=React;window.RB_API={listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>({id:1,cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>{throw new Error('Falha ao consultar carga');})};
+  window.React=React;window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),getViagemV2:vi.fn(async()=>({id:1,cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>{throw new Error('Falha ao consultar carga');})};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   render(<Cv2ItineraryButton viagemId={1} />);
   fireEvent.click(screen.getByText('Itinerário / conferência'));
@@ -102,7 +180,7 @@ it('não libera impressão parcial quando uma carga falha',async()=>{
 it('move diretamente entre extremos, valida posições e imprime a nova sequência',async()=>{
   window.React=React;window.Icon=()=>null;
   const many={...load,paradas:Array.from({length:13},(_,i)=>({tipo:'entrega',cliente:`Cliente ${i+1}`,volumes:1}))};
-  window.RB_API={getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>many)};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),getCargaV2:vi.fn(async()=>many)};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   const popup={document:{write:vi.fn(),close:vi.fn(),getElementById:()=>null}};
   vi.spyOn(window,'open').mockReturnValue(popup);
@@ -168,7 +246,7 @@ it('preserva a ordem em cada grupo e omite grupos vazios',()=>{
 });
 it('mantém extras na parada ao reordenar, imprime com segurança e remove',async()=>{
   window.React=React;window.Icon=()=>null;
-  window.RB_API={getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   const popup={document:{write:vi.fn(),close:vi.fn(),getElementById:()=>null}};
   vi.spyOn(window,'open').mockReturnValue(popup);
@@ -202,7 +280,7 @@ it('mantém extras na parada ao reordenar, imprime com segurança e remove',asyn
 });
 it('acompanha revisão opcional e reinicia ao alterar a sequência',async()=>{
   window.React=React;window.Icon=()=>null;
-  window.RB_API={getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
+  window.RB_API={saveViagemItinerario:vi.fn(async()=>({})),getViagemV2:vi.fn(async()=>({id:1,numero:'V-1',cargas:[{id:1}]})),listItineraryExtras:vi.fn(async()=>[]),saveItineraryExtra:vi.fn(async description=>({id:'1',description})),getCargaV2:vi.fn(async()=>load)};
   const {Cv2ItineraryButton}=await import('./cargas-viagens-v2.jsx');
   render(<Cv2ItineraryButton viagemId={1} />);
   fireEvent.click(screen.getByText('Itinerário / conferência'));

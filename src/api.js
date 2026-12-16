@@ -254,6 +254,7 @@ window.RB_API = {
   listViagensV2: (filters = {}) =>
     apiRequest(`/cargas-viagens-v2/viagens${buildQuery(filters)}`),
   getViagemV2: (id) => apiRequest(`/cargas-viagens-v2/viagens/${id}`),
+  saveViagemItinerario: (id, itinerario) => apiRequest(`/cargas-viagens-v2/viagens/${id}/itinerario`, {method:'PUT',body:JSON.stringify({itinerario})}),
   searchViagemDocumentosErp: (id, filters) => apiRequest(`/cargas-viagens-v2/viagens/${id}/documentos-erp${buildQuery(filters)}`),
   saveViagemDocumentoErp: (id, documento) => apiRequest(`/cargas-viagens-v2/viagens/${id}/documento-erp`, { method: "PUT", body: JSON.stringify({documento}) }),
   reservarNumeroViagemV2: () => apiRequest("/cargas-viagens-v2/viagens/numero", { method: "POST" }),
