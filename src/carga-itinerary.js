@@ -4,8 +4,9 @@ export function volumesSummary(loads) {
   const total=known.reduce((sum,item)=>sum+Number(item.volumes),0);
   return {total,missing:loads.length-known.length,text:known.length===loads.length ? formatVolumes(total) : `${formatVolumes(total)} informados · ${loads.length-known.length} carga(s) sem quantidade`};
 }
-export function buildItinerary(loads) {
-  return loads.flatMap(load=>{
+export const serializeItinerary = stops => stops.map(({id,signature,reviewed,extras})=>({id,signature,reviewed:!!reviewed,extras:extras||[]}));
+export function buildItinerary(loads, saved=[]) {
+  const fresh = loads.flatMap(load=>{
     const stops=load.paradas||[];
     const remainder=tipo=>{
       const matching=stops.filter(stop=>stop.tipo===tipo);
@@ -18,7 +19,16 @@ export function buildItinerary(loads) {
       ...stops.map((stop,index)=>({...base,id:`${load.id}-parada-${index}`,tipo:stop.tipo,cliente:stop.cliente,cidade:stop.cidade,uf:stop.uf,endereco:stop.endereco,nf:stop.nf,volumes:stop.volumes})),
       {...base,id:`${load.id}-entrega`,tipo:'entrega',cliente:load.clienteFinal,cidade:load.destino,uf:load.ufDestino,volumes:remainder('entrega')},
     ];
-  });
+  }).map(stop=>({...stop,signature:JSON.stringify(stop)}));
+  const remaining=new Map(fresh.map(stop=>[stop.id,stop]));
+  const ordered=[];
+  for(const entry of saved || []) {
+    const stop=remaining.get(entry.id);
+    if(!stop)continue;
+    ordered.push(entry.signature===stop.signature ? {...stop,reviewed:entry.reviewed,extras:entry.extras} : stop);
+    remaining.delete(entry.id);
+  }
+  return [...ordered,...remaining.values()];
 }
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function itineraryHtml(trip,loads,stops) {

@@ -2,7 +2,7 @@ import {CargasPeriodFilter} from './cargas-period-filter.jsx';
 import { ForecastFields, ForecastBadge, ForecastDashboard, ForecastHistory, NotLoadedForm, NotLoadedReportButton } from "../cargas-acompanhamento.jsx";
 import { sameCargaDocumento } from "../carga-documentos.js";
 import { createPortal } from 'react-dom';
-import { buildItinerary, itineraryHtml, formatVolumes, volumesSummary } from '../carga-itinerary.js';
+import { buildItinerary, serializeItinerary, itineraryHtml, formatVolumes, volumesSummary } from '../carga-itinerary.js';
 import './cargas-viagens-cte.css';
 import { QuoteHistoryGrid } from './quote-history-grid.jsx';
 const { useEffect, useState, useRef } = React;
@@ -673,6 +673,37 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
   const [report,setReport]=useState(null);
+  const [saveStatus,setSaveStatus]=useState('');
+  const [saveError,setSaveError]=useState('');
+  const pendingSave=useRef(null);
+  const lastQueued=useRef('');
+  const savedSnapshot=useRef('');
+  const saveItinerary=React.useCallback(stops=>{
+    const itinerary=serializeItinerary(stops);
+    const snapshot=JSON.stringify(itinerary);
+    lastQueued.current=snapshot;
+    setSaveStatus('saving');setSaveError('');
+    const task=Promise.resolve(pendingSave.current).then(()=>window.RB_API.saveViagemItinerario(viagemId,itinerary)).then(()=>{
+      savedSnapshot.current=snapshot;
+      if(pendingSave.current===task){setSaveStatus('saved');setSaveError('');}
+      return true;
+    },err=>{
+      if(pendingSave.current===task){setSaveStatus('error');setSaveError(cv2Error(err));}
+      return false;
+    });
+    pendingSave.current=task;
+    return task;
+  },[viagemId]);
+  useEffect(()=>{
+    if(report && JSON.stringify(serializeItinerary(report.stops))!==lastQueued.current)saveItinerary(report.stops);
+  },[report,saveItinerary]);
+  useEffect(()=>{
+    const warn=event=>{
+      if(lastQueued.current!==savedSnapshot.current){event.preventDefault();event.returnValue='';}
+    };
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[]);
   const [extraDraft,setExtraDraft]=useState(null);
   const [extraCatalog,setExtraCatalog]=useState([]);
   const [catalogError,setCatalogError]=useState('');
@@ -685,7 +716,15 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
   const extraSequence=useRef(0);
   const version=useRef(0);
   useEffect(()=>()=>{version.current++;},[]);
-  const close=()=>{version.current++;setOpen(false);setLoading(false);};
+  const close=async()=>{
+    if(extraBusy.current)return;
+    let pending;
+    do {
+      pending=pendingSave.current;
+      if(pending && !(await pending))return;
+    } while(pending!==pendingSave.current);
+    version.current++;setOpen(false);setLoading(false);
+  };
   const loadCatalog=async(current=version.current)=>{
     setCatalogLoading(true);setCatalogError('');
     try { const items=await window.RB_API.listItineraryExtras();if(current===version.current)setExtraCatalog(items); }
@@ -695,6 +734,7 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
   const prepare=async()=>{
     const current=++version.current;
     setOpen(true);setLoading(true);setError("");setReport(null);setExtraDraft(null);
+    setSaveStatus('');setSaveError('');pendingSave.current=null;
     setSavingExtra(false);setExtraCatalog([]);loadCatalog(current);
     try {
       const trip=await window.RB_API.getViagemV2(viagemId);
@@ -704,7 +744,11 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
       await Promise.all(Array.from({length:Math.min(4,ids.length)},async()=>{
         while(cursor<ids.length && current===version.current){const index=cursor++;loads[index]=await window.RB_API.getCargaV2(ids[index]);}
       }));
-      if(current===version.current)setReport({trip,loads,stops:buildItinerary(loads)});
+      if(current===version.current){
+        const stops=buildItinerary(loads,trip.itinerario);
+        lastQueued.current=savedSnapshot.current=JSON.stringify(serializeItinerary(stops));
+        setReport({trip,loads,stops});
+      }
     }catch(err){if(current===version.current)setError(cv2Error(err));}
     finally{if(current===version.current)setLoading(false);}
   };
@@ -727,12 +771,12 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
     try {
       const item=await window.RB_API.saveItineraryExtra(extraDraft.description);
       if(currentVersion!==version.current)return;
-      const extra={id:++extraSequence.current,catalogId:item.id,description:item.description,quantity};
+      const extra={id:`${Date.now()}-${++extraSequence.current}`,catalogId:String(item.id),description:item.description,quantity};
       setExtraCatalog(items=>items.some(existing=>existing.id===item.id)?items:[...items,item]);
       setReport(current=>({...current,stops:current.stops.map(stop=>{
         if(stop.id!==extraDraft.stopId)return stop;
         const extras=stop.extras||[];
-        const existing=extras.find(entry=>entry.catalogId===item.id);
+        const existing=extras.find(entry=>entry.catalogId===String(item.id));
         return {...stop,reviewed:false,extras:existing?extras.map(entry=>entry.id===existing.id?{...entry,quantity:entry.quantity+quantity}:entry):[...extras,extra]};
       })}));
       setExtraDraft(null);
@@ -753,6 +797,9 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
   };
   return <><button className="btn" disabled={disabled||loading} onClick={prepare}>Itinerário / conferência</button>{open && <Cv2Modal title="Itinerário de conferência" subtitle="Organize a sequência de atendimento antes de imprimir" onClose={close} wide portal className="cv2-itinerary-modal">
     <div className="cv2-modal-body cv2-journey">
+      {saveStatus==='saving' && <p role="status">Salvando itinerário…</p>}
+      {saveStatus==='saved' && <p role="status">Itinerário salvo.</p>}
+      {saveError && <div className="cv2-alert error" role="alert">Não foi possível salvar o itinerário. {saveError} <button className="btn" onClick={()=>saveItinerary(report.stops)}>Salvar novamente</button></div>}
       {error && <div className="cv2-alert error" role="alert">{error}<button className="btn" onClick={prepare}>Tentar novamente</button></div>}
       {loading && <p role="status">Carregando volumes e paradas das cargas…</p>}
       {report && <><section className={`cv2-journey-hero ${progress===100?'complete':''}`}>
@@ -760,12 +807,12 @@ export function Cv2ItineraryButton({ viagemId, disabled=false }) {
         <div className="cv2-journey-stats"><span><strong>{report.stops.filter(stop=>stop.tipo==='coleta').length}</strong> coletas</span><span><strong>{report.stops.filter(stop=>stop.tipo==='entrega').length}</strong> entregas</span><span><strong>{extraCount}</strong> volumes extras</span></div>
         <div className="cv2-journey-progress-label" aria-live="polite"><span>{reviewed} de {report.stops.length} paradas revisadas</span><span>{progress===100?'✓ Revisão concluída':'Sua missão: revisar a sequência'}</span></div>
         <div className="cv2-journey-progress" role="progressbar" aria-label="Progresso da revisão" aria-valuemin={0} aria-valuemax={report.stops.length} aria-valuenow={reviewed}><span style={{width:`${progress}%`}} /></div>
-        <p className="cv2-journey-note">A revisão é opcional e vale para esta impressão. Não confirma coleta ou entrega.</p>
+        <p className="cv2-journey-note">As alterações são salvas automaticamente na viagem. A revisão é opcional e não confirma coleta ou entrega.</p>
       </section>
         <div className="cv2-journey-volumes"><span>Volumes previstos: <strong>{volumesSummary(report.loads).text}</strong></span><small>Quantidades conferidas serão preenchidas no papel.</small></div>
         <div className="cv2-itinerary-extras">
           <div className="cv2-extra-heading"><div><span className="cv2-journey-eyebrow">KIT DA VIAGEM</span><h4>Algo mais para levar?</h4><span>Máquina de cartão, documentos ou outros itens.</span></div><button type="button" className="btn" disabled={!!extraDraft} onClick={()=>setExtraDraft({description:'',quantity:'1',stopId:report.stops.find(stop=>stop.tipo==='entrega')?.id||report.stops[0]?.id})}>Adicionar volume extra</button></div>
-          <p className="cv2-cte-hint">Os nomes ficam salvos para as próximas viagens. Quantidades e paradas valem apenas para esta impressão.</p>
+          <p className="cv2-cte-hint">Os nomes ficam salvos para as próximas viagens. Quantidades e paradas ficam salvas neste itinerário.</p>
           {catalogError && <div role="alert" className="cv2-catalog-message">{catalogError} <button type="button" className="btn" onClick={()=>loadCatalog()}>Consultar novamente</button></div>}
           {extraDraft && <form className="cv2-extra-form" onSubmit={addExtra}>
             <div className="cv2-extra-description"><label>Descrição do volume extra<input required disabled={savingExtra} autoComplete="off" maxLength={200} placeholder="Digite para buscar ou cadastrar" value={extraDraft.description} onChange={event=>setExtraDraft({...extraDraft,description:event.target.value})} /></label>
