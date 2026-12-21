@@ -113,3 +113,32 @@ it('viagem fica ao lado de veiculo e combina sem placa com sem viagem',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Limpar tudo'}));
  expect(screen.getByRole('status').textContent).toContain('3 despesas');
 });
+
+
+it('busca exata compara campos inteiros e distingue CT-e de outros documentos no relatório e na lista',()=>{
+ const data=[
+  {id:1,unloading:{cte:{number:'123',code:'444'}}},
+  {id:2,reimbursement:{document:'CT-e 1234 · Série S · Empresa 1',erpDocument:{code:'777'}}},
+  {id:3,document:'123'},
+  {id:4,unloading:{cte:{code:'123',series:'OC'}}}
+ ];
+ const ids=(text,searchMode='exact')=>filterReportRecords(data,{text,searchMode}).map(r=>r.id);
+ expect(ids('123')).toEqual([1,3,4]);
+ expect(ids('CT-e 123')).toEqual([1]);
+ expect(ids('cte 123','contains')).toEqual([1,2]);
+ expect(ids('CT-e 1234')).toEqual([2]);
+ expect(ids('777')).toEqual([2]);
+ expect(ids('444')).toEqual([1]);
+ expect(matchesExpenseSearch(rows[0],'abc-1d23','exact')).toBe(true);
+ expect(matchesExpenseSearch(rows[0],'sao jose','exact')).toBe(false);
+ expect(matchesExpenseSearch(rows[0],'oficina sao jose','exact')).toBe(true);
+});
+it('total pendente soma apenas a emitir e cobrado e permite consultar cada etapa',()=>{
+ const data=['a_cobrar','cobrado','recebido','nao_aplicavel'].map((status,i)=>({...rows[0],id:i,amount:[90.01,110.02,75,50][i],reimbursement:{status}}));
+ const change=()=>{};
+ render(<ExpenseFilters values={empty} onChange={change} trips={[]} records={data} manager/>);
+ for(const [name,amount] of [[/Total pendente/,'200,03'],[/Falta emitir cobrança/,'90,01'],[/Aguardando pagamento/,'110,02'],[/^Recebido/,'75,00']]){
+   expect(screen.getByRole('button',{name}).textContent).toContain(amount);
+ }
+ expect(filterReportRecords(data,{reimbursement:'aguardando'}).map(r=>r.id)).toEqual([0,1]);
+});

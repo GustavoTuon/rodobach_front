@@ -61,14 +61,6 @@
 @media(max-width:600px){.mp-expense-filters .mp-period-filters{gap:10px}.mp-expense-filters .mp-period-filters label{flex-basis:130px}.mp-expense-filters .mp-period-filters .mp-unified-search{flex-basis:100%}.mp-date-shortcuts button{flex:1 1 40%}}
 @media(max-width:480px){.mp-expense-filters .mp-state-filters label{flex-basis:100%}}
 
-.mp-reimbursement-indicators{display:flex;align-items:center;gap:24px;padding:20px;margin:16px 0 24px;border:1px solid #dce4ef;border-radius:16px;background:var(--surface,#fff)}
-.mp-reimbursement-indicators h3{margin:0 0 6px;font-size:16px}.mp-reimbursement-indicators p{margin:0;font-size:12px;color:var(--muted,#666)}
-.mp-reimbursement-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1}
-.mp-reimbursement-counts button{display:grid;grid-template-columns:1fr auto;gap:8px;text-align:left;border:1px solid #dce4ef;background:transparent;border-radius:12px;padding:16px;color:inherit;cursor:pointer}
-.mp-reimbursement-counts strong{font-size:26px;grid-column:2;grid-row:1 / 3}.mp-reimbursement-counts small{color:var(--muted,#666)}
-.mp-reimbursement-counts button[aria-pressed=true]{background:#edf4ff;border-color:#3973b5;box-shadow:0 0 0 1px #3973b5}.mp-reimbursement-counts button:focus-visible{outline:3px solid #3973b5;outline-offset:3px}
-@media(max-width:700px){.mp-reimbursement-indicators{display:block;padding:16px}.mp-reimbursement-counts{margin-top:14px}.mp-reimbursement-counts button{padding:12px;grid-template-columns:1fr}.mp-reimbursement-counts strong{grid-column:1;grid-row:2}.mp-reimbursement-counts span{font-size:12px}}
-
 .mp-period-filters select{min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
 
 .mp-expense-filters .mp-period-filters{display:grid;grid-template-columns:minmax(240px,2fr) minmax(130px,1fr) minmax(180px,1.3fr) repeat(2,minmax(145px,1fr));align-items:end;gap:12px}
@@ -81,3 +73,46 @@
 .mp-reimbursement-review{width:100%;padding:12px 16px;border:1px solid #e4c686;border-radius:12px;background:#fff9eb;color:#765015;text-align:left;font:inherit;line-height:1.5;cursor:pointer;}
 .mp-reimbursement-review:hover,.mp-reimbursement-review[aria-pressed="true"]{background:#fff0cd;border-color:#a87419;}
 .mp-reimbursement-review:focus-visible{outline:2px solid #306faf;outline-offset:3px;}
+
+
+.mp-refunds{margin:16px 0;padding:18px;border:1px solid var(--border);background:var(--surface);border-radius:18px;display:grid;gap:14px}
+.mp-refunds header,.mp-refund-stages b,.mp-search-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mp-refunds header h3{font-size:16px;margin:0}
+.mp-refunds header span,.mp-refunds p,.mp-refund-stages small,.mp-expense-filters .mp-search-tip{font-size:12px;color:var(--text-2);line-height:1.45}
+.mp-refund-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mp-refunds button{--tone:#386bc3;border:1px solid var(--border);border-radius:13px;background:var(--surface);color:var(--text);text-align:left}
+.mp-refund-stages button{display:grid;grid-template-rows:auto auto auto 1fr;align-content:start;gap:5px;padding:15px;overflow-wrap:anywhere;background:linear-gradient(115deg,color-mix(in srgb,var(--tone) 7%,var(--surface)),var(--surface))}
+.mp-refund-stages .a_cobrar{--tone:#c47712}
+.mp-refund-stages .cobrado{--tone:#8158ca}
+.mp-refund-stages .recebido{--tone:#0a9274}
+.mp-refund-stages b{font-size:13px;flex-wrap:nowrap}
+.mp-refund-stages b span{color:var(--tone);font-size:16px}
+.mp-refund-stages strong{font-size:clamp(18px,1.55vw,24px);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.mp-refund-stages button>span{font-size:12px;font-weight:600}
+.mp-refund-stages small{align-self:end;padding-top:6px}
+.mp-refunds button:is(:hover,[aria-pressed=true]){border-color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,var(--surface))}
+.mp-refunds button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--tone)}
+.mp-refund-checks{display:flex;gap:8px;flex-wrap:wrap}
+.mp-refund-checks button{display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:12px;font-weight:550}
+.mp-refund-checks b{border-radius:6px;padding:2px 7px;background:var(--bg)}
+.mp-refunds .mp-refund-warning{border-left:3px solid #c47712;padding-left:10px}
+.mp-unified-search{display:grid;gap:6px}
+.mp-unified-search input{width:100%}
+.mp-search-head [role=group]{display:flex;gap:2px;border-radius:9px;padding:3px;background:var(--bg)}
+.mp-period-filters .mp-search-head button{min-height:30px;border:0;color:var(--text-2);font-weight:550;padding:5px 10px;background:transparent}
+.mp-period-filters .mp-search-head button[aria-pressed=true]{color:var(--text);background:var(--surface);box-shadow:0 1px 4px #162f5926}
+.mp-period-filters .mp-search-head label{flex:0 0 auto}
+.mp-expense-filters .mp-search-tip{margin:-8px 0 14px}
+@media(max-width:1050px){.mp-refund-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.mp-refunds{padding:12px}.mp-refund-stages{gap:8px}.mp-refund-stages button{padding:11px}.mp-refund-stages b{font-size:12px}.mp-refund-stages strong{font-size:16px}.mp-expense-filters .mp-search-head label{flex-basis:auto}.mp-refund-checks button{flex:auto;justify-content:space-between;min-height:40px}}
+@media(max-width:420px){.mp-refund-stages{grid-template-columns:1fr}.mp-refund-stages button{grid-template-columns:1fr auto;grid-template-rows:auto auto auto}.mp-refund-stages b,.mp-refund-stages small{grid-column:1/-1}.mp-refund-stages button>span{align-self:center}.mp-expense-filters .mp-period-filters{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){
+  .mp-pending-cards{grid-template-columns:1fr;gap:7px}
+  .mp-app .mp-pending-card{padding:10px 12px;gap:4px 12px;grid-template-columns:1fr auto;align-items:center}
+  .mp-app .mp-pending-card[aria-pressed=true]{padding:9px 11px}
+  .mp-pending-card-title{min-height:0;justify-content:start}
+  .mp-pending-card strong{font-size:14px}
+  .mp-pending-card strong small{display:inline}
+  .mp-pending-card>span:last-child{grid-column:2;grid-row:1/3;font-weight:600;overflow-wrap:anywhere}
+  .mp-app .mp-card-help{margin:8px 0 12px}
+}

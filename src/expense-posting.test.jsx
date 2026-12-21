@@ -86,3 +86,18 @@ it('busca somente pela placa com serie opcional e descarta resposta de filtros a
  expect(screen.queryByRole('button',{name:/Documento ANTIGO/})).toBeNull();
  expect(window.RB_API.searchPlantaoErpDocuments).toHaveBeenLastCalledWith({q:'',plate:'ABC1234',series:'A'});
 });
+
+
+it('mostra a origem do rateio e soma apenas a parte da placa',async()=>{
+  const doc={company:'1',number:'7',series:'S',supplierCode:'407',installment:'1',plate:'RAA8G18',
+    amount:650,documentAmount:1000,plateSource:'allocation',allocationCenters:'340'};
+  window.RB_API={searchPlantaoErpDocuments:vi.fn().mockResolvedValue({documents:[doc]})};
+  render(<ExpensePosting record={{plate:'RAA8G18',amount:650}} onSave={vi.fn()} onClose={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Buscar documentos'}));
+  const label=await screen.findByText(/Placa identificada pelo rateio financeiro/);
+  expect(label.textContent).toContain('340');
+  expect(label.textContent).toContain('1.000,00');
+  fireEvent.click(screen.getByRole('button',{name:/Documento 7/}));
+  expect(screen.getByText('Total confere com a despesa.')).toBeTruthy();
+  expect(screen.getAllByText(/Placa identificada pelo rateio financeiro/)).toHaveLength(2);
+});

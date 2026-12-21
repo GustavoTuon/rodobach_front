@@ -1,3 +1,4 @@
+import { DriverBoard } from '../portal-office.jsx';
 import {CargasPeriodFilter} from './cargas-period-filter.jsx';
 import { ForecastFields, ForecastBadge, ForecastDashboard, ForecastHistory, NotLoadedForm, NotLoadedReportButton } from "../cargas-acompanhamento.jsx";
 import { sameCargaDocumento } from "../carga-documentos.js";
@@ -320,6 +321,12 @@ export function Cv2ViagemForm({ initial, initialCargaId, cargas, onClose, onSave
     : { ...emptyViagem(), cargaIds: initialCargaId ? [initialCargaId] : [] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [accounts,setAccounts]=useState([]);
+  const [accountError,setAccountError]=useState(false);
+  useEffect(()=>{let active=true;
+    window.RB_API.contasPortal?.().then(rows=>{if(active)setAccounts(rows);}).catch(()=>{if(active)setAccountError(true);});
+    return()=>{active=false;};
+  },[]);
   const [numberAttempt, setNumberAttempt] = useState(0);
   const [numberError, setNumberError] = useState("");
   useEffect(() => {
@@ -331,12 +338,12 @@ export function Cv2ViagemForm({ initial, initialCargaId, cargas, onClose, onSave
       .catch(err => { if (active) setNumberError(cv2Error(err)); });
     return () => { active = false; };
   }, [initial?.id, numberAttempt]);
-  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key, value) => setForm((current) => ({ ...current, ...(["placa","motorista","tipoPropriedade"].includes(key)&&current[key]!==value?{portalUserId:null}:{}), [key]: value }));
   const isFrota = String(form.tipoPropriedade).toUpperCase() === "FROTA";
-  const chooseVehicle = (item) => setForm((current) => ({ ...current, placa: item.placa, tipoPropriedade: item.ownershipType,
+  const chooseVehicle = (item) => setForm((current) => ({ ...current, portalUserId:null, placa: item.placa, tipoPropriedade: item.ownershipType,
     motorista: item.motorista || current.motorista, numeroMotorista: item.numeroMotorista || "", cnh: item.cnh || "",
     antt: item.antt || "", contaDeposito: item.contaDeposito || "", chavePix: item.chavePix || "", valorMotorista: item.ownershipType === "FROTA" ? "" : current.valorMotorista }));
-  const chooseDriver = (item) => setForm((current) => ({ ...current, motorista: item.nome, numeroMotorista: item.numeroMotorista || "",
+  const chooseDriver = (item) => setForm((current) => ({ ...current, portalUserId:null, motorista: item.nome, numeroMotorista: item.numeroMotorista || "",
     cnh: item.cnh || "", antt: item.antt || current.antt, contaDeposito: item.contaDeposito || "", chavePix: item.chavePix || "" }));
   const toggleCarga = (id) => set("cargaIds", form.cargaIds.includes(id) ? form.cargaIds.filter((item) => item !== id) : [...form.cargaIds, id]);
   const save = async (event) => {
@@ -365,6 +372,13 @@ export function Cv2ViagemForm({ initial, initialCargaId, cargas, onClose, onSave
         <ForecastFields form={form} set={set} initial={initial} kind="carregamento"/>
         <ForecastFields form={form} set={set} initial={initial} kind="viagem"/>
         {form.tipoPropriedade && <div className={`cv2-alert ${isFrota ? "success" : "info"}`}><b>Veículo {isFrota ? "de frota" : "terceiro"}.</b> {isFrota ? "Motorista contratado: valor do motorista não é necessário." : "Informe os dados e o valor do motorista."}</div>}
+        {form.tipoPropriedade && <Cv2Field label="Conta de acesso a Minha viagem">
+          <select value={form.portalUserId||''} disabled={accountError} onChange={e=>set('portalUserId',Number(e.target.value)||null)}>
+            <option value="">{isFrota?'Automático pela telemetria':'Usar autorização ativa da placa'}</option>
+            {accounts.filter(a=>a.perfil===(isFrota?'motorista':'terceiro')).map(a=><option key={a.id} value={a.id}>{a.login}</option>)}
+          </select>
+          <small>{accountError?'Falha ao consultar contas. Reabra para tentar novamente.':isFrota?'Uma conta selecionada também precisa ter a placa confirmada pela telemetria.':'O terceiro poderá consultar o roteiro desta placa durante a viagem.'}</small>
+        </Cv2Field>}
         <div className="cv2-section-title"><span>2</span><div><b>Motorista, ANTT e pagamento</b><small>Ao escolher a placa, os dados cadastrados são preenchidos automaticamente.</small></div></div>
         <div className="cv2-grid three">
           <Cv2Autocomplete label="Motorista" value={form.motorista} onChange={(value) => set("motorista", value)}
@@ -997,7 +1011,7 @@ const Cv2Styles = () => <style>{`
   @media(max-width:650px){.cv2-head{flex-direction:column;align-items:stretch}.cv2-head-actions{display:grid;grid-template-columns:1fr}.cv2-flow,.cv2-kpis,.cv2-grid.four,.cv2-grid.three,.cv2-detail-grid,.cv2-filter-grid,.cv2-billing-summary,.cv2-quote-filters,.cv2-quote-summary,.cv2-quote-routes>div{grid-template-columns:1fr}.cv2-billing-head,.cv2-quote-result-head,.cv2-quote-privacy,.cv2-seller-bar{align-items:flex-start;flex-direction:column}.cv2-seller-bar label{width:100%;align-items:flex-start;flex-direction:column}.cv2-seller-bar select{width:100%}.cv2-tabbar{align-items:stretch;flex-direction:column}.cv2-tab-actions .btn{width:100%}.cv2-checks{grid-template-columns:1fr 1fr}.cv2-filter-divider{display:none}.cv2-overlay{padding:0}.cv2-modal,.cv2-modal.wide{width:100%;height:100vh;max-height:none;border-radius:0}.cv2-suggestions{width:100%}.cv2-pagination{align-items:flex-start;flex-direction:column;gap:10px}.cv2-pagination nav{max-width:100%;overflow:auto}.cv2-page-summary{margin:0}.cv2-linked-loads>div{align-items:flex-start;flex-direction:column}.cv2-linked-statuses{flex-wrap:wrap}}
 `}</style>;
 
-const CargasViagensV2 = ({ user }) => {
+const CargasViagensV2 = ({ user, cteRequest }) => {
   const userIdentity = user?.id || user?.login || user?.email;
   const tabStorageKey = userIdentity ? `rb:cargas-viagens:tab:${userIdentity}` : null;
   const [tab, setTab] = useState(() => {
@@ -1033,6 +1047,17 @@ const CargasViagensV2 = ({ user }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null);
+  useEffect(() => {
+    if (!cteRequest) return;
+    let active = true;
+    setTab("viagens"); setStatus("aguardando_cte"); setPage(1); setQuery("");
+    setFinancialStatus(""); setForecastLevel(""); setSeller("");
+    setListPeriod({ dateFrom: "", dateTo: "" }); setModal(null);
+    if (cteRequest.id) window.RB_API.getViagemV2(cteRequest.id)
+      .then(item => { if (active) setModal({ type: "details", item }); })
+      .catch(err => { if (active) setError(cv2Error(err)); });
+    return () => { active = false; };
+  }, [cteRequest]);
   const loadVersion = useRef(0);
   const loadInFlight = useRef(null);
   const metadataVersion = useRef(0);
@@ -1063,6 +1088,7 @@ const CargasViagensV2 = ({ user }) => {
     if (!background) setLoading(true);
     setError("");
     if (refreshMeta || !metadataLoaded.current) {refreshMetadata();setForecastRevision(n=>n+1);}
+    if (refreshMeta) window.dispatchEvent(new Event("rodobach:cte-changed"));
     try {
       const request = tab === "cargas"
         ? window.RB_API.listCargasV2({ ...listPeriod, q: query, status, alerta: forecastLevel, financeiro: financialStatus, responsavel: seller, ...cargaFilters, page, pageSize })
@@ -1146,6 +1172,7 @@ const CargasViagensV2 = ({ user }) => {
   return <div className="cv2">
     <Cv2Styles />
     <header className="cv2-head"><div><span className="cv2-eyebrow">Operação logística</span><h1>Cargas e viagens</h1><p>Acompanhe a operação, a entrega e a quitação financeira em uma única tela.</p></div><div className="cv2-head-actions"><button className="btn" onClick={() => setModal({ type: "quote" })}>Cotação</button><button className="btn" onClick={() => setModal({ type: "carga" })}>+ Nova carga</button><button className="btn primary" onClick={() => openViagemForm()}>+ Nova viagem</button></div></header>
+    <DriverBoard />
     <div className="cv2-flow"><div><i>1</i><div><b>Cadastre a carga</b><small>Clientes, rota, peso e valor</small></div></div><div><i>2</i><div><b>Vincule o veículo</b><small>Viagem, placa e motorista</small></div></div><div><i>3</i><div><b>Emita o CT-e</b><small>Documento e acompanhamento</small></div></div><div><i>4</i><div><b>Entregue e receba</b><small>Entrega operacional e quitação</small></div></div></div>
     {tab === "cargas" ? <div className="cv2-kpis">
       <button className="cv2-kpi total" onClick={() => useStatusShortcut()}><span>Cargas cadastradas</span><b>{summary.cargas || 0}</b></button>

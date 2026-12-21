@@ -135,7 +135,7 @@ it("filtra o histórico sem usar a placa do formulário", async () => {
   await submit("DEF4G56");
   expect(screen.getAllByRole("article")).toHaveLength(2);
   fireEvent.click(screen.getByText("Mais filtros"));
-  fireEvent.change(screen.getByPlaceholderText("Placa, fornecedor, nota ou responsável"), {
+  fireEvent.change(screen.getByLabelText("Buscar despesas"), {
     target: { value: "ABC" },
   });
   expect(screen.getAllByRole("article")).toHaveLength(1);

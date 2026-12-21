@@ -67,7 +67,7 @@ it("histórico pessoal começa completo e resumo acompanha período, placa e sit
   fireEvent.click(screen.getByRole("button",{name:"Todo o período"}));
   expect(result()).toContain("R$ 170,30");
   expect(container.querySelectorAll(".mp-plate-group")).toHaveLength(2);
-  fireEvent.change(screen.getByPlaceholderText("Placa, fornecedor, nota ou responsável"),{target:{value:"DEF"}});
+  fireEvent.change(screen.getByLabelText("Buscar despesas"),{target:{value:"DEF"}});
   expect(result()).toContain("1 despesa");
   fireEvent.change(screen.getByLabelText('Pagamento da despesa'),{target:{value:''}});
   fireEvent.change(screen.getByLabelText('Lançamento'),{target:{value:'pending'}});

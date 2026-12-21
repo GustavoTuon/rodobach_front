@@ -1,5 +1,6 @@
 import { trackLoadingActivity } from "./loading-activity.js";
 export const SCREEN_FILES = {
+  'minha-viagem': 'minha-viagem',
   adiantamentos: "adiantamentos",
   colaboradores: "colaboradores",
   "bloco-notas": "bloco-notas",

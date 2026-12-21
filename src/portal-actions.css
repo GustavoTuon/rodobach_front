@@ -1,0 +1,9 @@
+.road-alerts,.road-stop,.road-proof{display:grid;gap:10px;margin:12px 0;padding-top:14px;border-top:1px solid var(--border);font-size:13px;min-width:0}
+.road-alerts summary{cursor:pointer;font-weight:650;padding:10px 0}
+.road-stop small{color:var(--muted);line-height:1.6}
+.road-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.road-buttons button{flex:1 1 115px;background:var(--bg);color:var(--text);border-radius:10px;border:1px solid var(--border);min-height:46px;padding:10px;cursor:pointer;font:inherit;font-weight:550}
+.road-buttons .road-done{background:#156450;color:#fff}
+.road-proof input,.road-proof label,.road-stop label{min-width:0;max-width:100%}
+.road-proof input::file-selector-button{padding:10px;border-radius:7px;background:#205e78;color:white;border:none}
+.road-stop [role=alert]{color:var(--danger,#c55839)}
