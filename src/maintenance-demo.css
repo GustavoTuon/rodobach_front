@@ -2204,3 +2204,12 @@ button.mp-payment-button:hover:not(:disabled) { border-color: var(--accent); }
 .mp-payment-entry .mp-method-panel{overflow:visible}
 .mp-payment-entry .mp-method-search-area{position:sticky;top:0;z-index:2;padding-top:1px;background:var(--surface);border-radius:14px 14px 0 0}
 @media(max-width:480px){.mp-payment-entry>.mp-section-title{padding:18px 16px 12px}.mp-payment-entry-body{padding:0 16px 16px}.mp-payment-entry-footer{padding:12px 16px}.mp-payment-entry-footer .mp-payment-modal-actions{gap:8px}}
+
+.mp-return-summary {display:grid;gap:6px;background:rgba(31,125,119,.08);border-left:3px solid #25847d;padding:14px 16px;border-radius:8px;overflow-wrap:anywhere}
+.mp-return-summary strong {font-size:16px}
+.mp-return-values {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mp-return-values label {display:grid;gap:8px;min-width:0}
+.mp-return-values input {min-width:0;width:100%}
+.mp-return-tag {font-weight:650;color:#14766d}
+.mp-return-tag.open {color:#a3550a}
+@media(max-width:420px){.mp-return-values{grid-template-columns:1fr}}

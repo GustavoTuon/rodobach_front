@@ -5,6 +5,13 @@ const documentKey=item=>item.legacy ? `legacy:${item.number}` : JSON.stringify([
 const documentIdentity=item=>item.legacy ? {legacy:true,number:item.number} : {company:item.company,series:item.series,number:item.number,installment:item.installment,supplierCode:item.supplierCode};
 const money=value=>Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 
+function AllocationInfo({item}) {
+  if(item.plateSource!=='allocation')return null;
+  return <small>Placa identificada pelo rateio financeiro · Centro de custo {item.allocationCenters}
+    {Number(item.amount)!==Number(item.documentAmount) && <> · Valor da placa {money(item.amount)} de {money(item.documentAmount)}</>}
+  </small>;
+}
+
 export default function ExpensePosting({record,onSave,onClose,saving,review=false}) {
   const [documents,setDocuments]=useState(()=>record.erpDocuments?.length ? record.erpDocuments : record.erpDocument ? [{legacy:true,number:record.erpDocument}] : []);
   const [posted,setPosted]=useState(record.posted === true);
@@ -41,7 +48,7 @@ export default function ExpensePosting({record,onSave,onClose,saving,review=fals
           {item.legacy ? <small>Referência antiga preservada. Selecione novamente na busca para conferir valor e identificação.</small> : <>
             <small>Empresa {item.company} · Série {item.series || '—'} · Parcela {item.installment} · Fornecedor {item.supplierCode}</small>
             <small>{item.supplier} · {money(item.amount)}</small>
-            {item.plateSource === 'invoice' && <small>Placa identificada na nota de entrada</small>}
+            <AllocationInfo item={item}/>{item.plateSource === 'invoice' && <small>Placa identificada na nota de entrada</small>}
             {item.plateConflict && <small>Atenção: financeiro {item.financialPlate}; nota de entrada {item.invoicePlate}. Confira a divergência.</small>}
           </>}
         </div>
@@ -67,7 +74,7 @@ export default function ExpensePosting({record,onSave,onClose,saving,review=fals
       }}>
         <strong>Documento {item.number} · Empresa {item.company} · Série {item.series || '—'} · Parcela {item.installment}</strong>
         <small>{item.supplier} · {item.plate || 'Sem placa'} · {Number(item.amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</small>
-        {item.plateSource === 'invoice' && <small>Placa identificada na nota de entrada</small>}
+        <AllocationInfo item={item}/>{item.plateSource === 'invoice' && <small>Placa identificada na nota de entrada</small>}
         {item.plateConflict && <small role="status">Atenção: placas diferentes no ERP. Financeiro: {item.financialPlate}; nota de entrada: {item.invoicePlate}. Confira antes de vincular.</small>}
         <small>Referência: {item.document || '—'} · Emissão: {item.date ? String(item.date).slice(0,10).split('-').reverse().join('/') : '—'}</small>
       </button>)}

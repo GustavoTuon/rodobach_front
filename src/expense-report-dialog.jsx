@@ -4,7 +4,7 @@ import React,{useState} from 'react';
 import {downloadExpenseReport,expenseReportColumns,reimbursementLabels,reportExpenseDate,matchesReimbursement} from './expense-report.js';
 import ExpenseTripFilter from './expense-trip-filter.jsx';
 
-const empty={dateFrom:'',dateTo:'',plate:'',vehicle:'',trip:'',service:'',paid:'',checked:'',posted:'',reimbursement:'',text:'',source:'',status:'all'};
+const empty={dateFrom:'',dateTo:'',plate:'',vehicle:'',trip:'',service:'',paid:'',checked:'',posted:'',reimbursement:'',text:'',searchMode:'contains',source:'',status:'all'};
 const normalize=value=>String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function filterReportRecords(records,filters) {
   const f={...empty,...filters};
@@ -22,7 +22,7 @@ export function filterReportRecords(records,filters) {
       && (!f.source || (row.authorProfile || 'unknown')===f.source)
       && (matchesReimbursement(row,f.reimbursement))
       && (f.status==='all' || (f.status==='pending' ? row.paid!==true : f.status==='unposted' ? row.posted!==true : f.status==='checked' ? Boolean(row.checked) : !row.checked))
-      && matchesExpenseSearch(row,f.text);
+      && matchesExpenseSearch(row,f.text,f.searchMode);
   });
 }
 
@@ -47,14 +47,15 @@ export default function ExpenseReportDialog({records,initialFilters,Dialog,onClo
         <label>Data inicial<input type="date" value={filters.dateFrom} onChange={e=>set('dateFrom',e.target.value)}/></label>
         <label>Data final<input type="date" value={filters.dateTo} min={filters.dateFrom} onChange={e=>set('dateTo',e.target.value)}/></label>
         <label>Veículo<select value={filters.vehicle} onChange={e=>set("vehicle",e.target.value)}>{vehicleOptions.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Modo de busca<select value={filters.searchMode} onChange={e=>set('searchMode',e.target.value)}><option value="contains">Contém</option><option value="exact">Exato</option></select></label>
         <label>Placa<input value={filters.plate} placeholder="Todas as placas" maxLength={8} onChange={e=>set('plate',e.target.value.toUpperCase())}/></label>
         <ExpenseTripFilter value={filters.trip} onChange={value=>set('trip',value)} options={trips}/>
         <label>Tipo de despesa<select value={filters.service} onChange={e=>set('service',e.target.value)}><option value="">Todos os tipos</option>{services.map(service=><option key={service}>{service}</option>)}</select></label>
         {[['paid','Pagamento'],['checked','Conferência'],['posted','Lançado no ERP']].map(([key,label])=><label key={key}>{label}<select value={filters[key]} onChange={e=>set(key,e.target.value)}><option value="">Todos</option>{key!=='checked' && <option value="pending">Pendente (inclui não informado)</option>}<option value="true">Sim</option><option value="false">Não</option>{key!=='checked' && <option value="unknown">Não informado</option>}</select></label>)}
-        <label>Reembolso<select value={filters.reimbursement} onChange={e=>set('reimbursement',e.target.value)}><option value="">Todas as situações</option><option value="aguardando">Aguardando reembolso (todos os pendentes)</option><option value="sem_vinculo">Falta vincular CT-e</option><option value="verificar_vinculo">Verificar vínculo</option><option value="com_reembolso">Com reembolso (todos)</option>{Object.entries(reimbursementLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label>Reembolso<select value={filters.reimbursement} onChange={e=>set('reimbursement',e.target.value)}><option value="">Todas as situações</option><option value="aguardando">Aguardando reembolso (todos os pendentes)</option><option value="sem_vinculo">Falta vincular CT-e</option><option value="indisponivel">ERP indisponível</option><option value="verificar_vinculo">Verificar vínculo</option><option value="com_reembolso">Com reembolso (todos)</option>{Object.entries(reimbursementLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label>Perfil de quem lançou<select value={filters.source} onChange={e=>set('source',e.target.value)}><option value="">Todos</option><option value="colaborador">Colaborador</option><option value="motorista">Motorista</option><option value="unknown">Perfil não registrado</option></select></label>
         <label>Pendência<select value={filters.status} onChange={e=>set('status',e.target.value)}><option value="all">Todas</option><option value="pending">Aguardando pagamento</option><option value="unposted">Aguardando lançamento</option><option value="unchecked">Aguardando conferência</option><option value="checked">Conferidas</option></select></label>
-        <label>Buscar fornecedor, documento ou descrição<input value={filters.text} onChange={e=>set('text',e.target.value)}/></label>
+        <label>Buscar fornecedor, documento ou descrição<input placeholder="Nome, placa, documento ou CT-e" value={filters.text} onChange={e=>set('text',e.target.value)}/></label>
       </div><button type="button" className="mp-cancel-edit" onClick={()=>setFilters({...empty})}>Limpar filtros do relatório</button></fieldset>
       <fieldset><legend>Informações no arquivo</legend><div className="mp-report-column-actions"><button type="button" onClick={()=>setColumns([...expenseReportColumns])}>Selecionar todas</button><button type="button" onClick={()=>setColumns([])}>Desmarcar todas</button></div><div className="mp-report-columns">{expenseReportColumns.map(label=><label key={label}><input type="checkbox" checked={columns.includes(label)} onChange={e=>setColumns(current=>e.target.checked ? [...current,label] : current.filter(item=>item!==label))}/>{label}</label>)}</div></fieldset>
       {invalid && <p role="alert">A data inicial deve ser anterior ou igual à data final.</p>}

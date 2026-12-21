@@ -1,3 +1,4 @@
+import {cached} from './portal-sync.js';
 import React, {useEffect,useRef,useState} from 'react';
 
 const tripKey = trip => trip ? `${trip.company}:${trip.number}` : '';
@@ -11,7 +12,7 @@ export const documentItinerary = doc => {
   return origin || destination ? `${origin || 'Origem não informada'} → ${destination || 'Destino não informado'}` : 'Itinerário não informado';
 };
 
-export default function ExpenseUnloading({plate,value,onChange,tripOnly=false,required=false}) {
+export default function ExpenseUnloading({portalUser,plate,value,onChange,tripOnly=false,required=false}) {
   const [search,setSearch]=useState('');
   const [tripOpen,setTripOpen]=useState(false);
   const [cteOpen,setCteOpen]=useState(false);
@@ -27,7 +28,7 @@ export default function ExpenseUnloading({plate,value,onChange,tripOnly=false,re
     const id=++request.current;
     setLoading(true);setError('');setTrips([]);setCtes([]);
     const params=selectedTrip ? {company:value.trip.company,number:value.trip.number,...(tripOnly ? {tripOnly:true} : {})} : {number:search};
-    Promise.resolve().then(()=>window.RB_API.listPlantaoUnloadingTrips(plate,params)).then(data=>{
+    Promise.resolve().then(()=>portalUser && !selectedTrip && !search ? cached(portalUser,'erp-'+plate,()=>window.RB_API.listPlantaoUnloadingTrips(plate,params)) : window.RB_API.listPlantaoUnloadingTrips(plate,params)).then(data=>{
       if(id!==request.current)return;
       if(selectedTrip) setCtes(data.ctes || []);
       else setTrips(data.trips);

@@ -1,3 +1,4 @@
+import ExpenseRepayment,{RepaymentDetails} from './expense-repayment.jsx';
 import ExpenseWithoutVehicle from './expense-without-vehicle.jsx';
 import {matchesExpenseVehicle} from './expense-vehicle.js';
 import ExpenseFilters,{matchesExpenseSearch,matchesExpenseFlag} from './expense-filters.jsx';
@@ -89,6 +90,8 @@ function Icon({ name, size = 20 }) {
   );
 }
 
+import ChangePassword from "./change-password.jsx";
+
 export default function MaintenanceDemo({
   embedded = false,
 } = {}) {
@@ -149,6 +152,7 @@ export default function MaintenanceDemo({
       <div className="mp-app mp-access">Entre no sistema para continuar.</div>
     );
   }
+  if (user.mustChangePassword) return <ChangePassword onComplete={({user})=>setUser(user)} onLogout={()=>{window.RB_AUTH.logout();setUser(null);}} />;
   const allowed = key => user.admin || user.permissions?.[key] === true;
   const staffAction = key => user.expenseProfile !== "motorista" && allowed(key);
   const canRegister = allowed("manutencao-plantao");
@@ -176,7 +180,7 @@ export function sanitizeAmount(raw) {
   );
 }
 
-function FleetSelect({ fleet, value, onChange, disabled, loading }) {
+export function FleetSelect({ fleet, value, onChange, disabled, loading }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef(null);
@@ -340,7 +344,7 @@ function FleetSelect({ fleet, value, onChange, disabled, loading }) {
 }
 
 
-function MaintenanceDialog({ children, onClose, saving, step }) {
+export function MaintenanceDialog({ children, onClose, saving, step }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -399,6 +403,8 @@ function MaintenanceForm({
   const [completed, setCompleted] = useState(false);
   const [editing, setEditing] = useState(null);
   const [expenseDate, setExpenseDate] = useState(maintenanceDraft?.expenseDate || today);
+  const [repaymentRecord,setRepaymentRecord]=useState(null);
+  const [repaymentFilter,setRepaymentFilter]=useState(()=>canPay&&new URLSearchParams(window.location.search).get('devolucao')==='open'?'open':'');
   const [reimbursementRecord,setReimbursementRecord] = useState(null);
   const [paymentRecord, setPaymentRecord] = useState(null);
   const [paymentDate, setPaymentDate] = useState("");
@@ -419,7 +425,8 @@ function MaintenanceForm({
   const [document, setDocument] = useState(maintenanceDraft?.document || "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [textSearch, setTextSearch] = useState("");
+  const [searchMode,setSearchMode]=useState("contains");
+  const [textSearch, setTextSearch] = useState(() => user.admin ? new URLSearchParams(window.location.search).get("placa") || "" : "");
   const [vehicleFilter,setVehicleFilter]=useState("");
   const [tripFilter, setTripFilter] = useState("");
   const [deleting, setDeleting] = useState(null);
@@ -525,11 +532,12 @@ function MaintenanceForm({
   const contextual = records.filter(
     (r) =>
       (!manager || !sourceFilter || (r.authorProfile || "unknown") === sourceFilter) &&
+      (!repaymentFilter || (r.repayment?.status || 'none')===repaymentFilter) &&
       matchesExpenseVehicle(r,vehicleFilter) &&
       (!tripFilter || tripKey(recordTrip(r)) === tripFilter) &&
       (!dateFrom || expenseDay(r) >= dateFrom) &&
       (!dateTo || expenseDay(r) <= dateTo) &&
-      matchesExpenseSearch(r,textSearch),
+      matchesExpenseSearch(r,textSearch,searchMode),
   );
   const duplicates = new Set();
   const duplicateKeys = new Map();
@@ -655,12 +663,9 @@ function MaintenanceForm({
   }
   const matchesStatus = (r,key) => key === "all" || (key === "pending" ? r.paid !== true : key === "unchecked" ? !isExpenseChecked(r) : key === "checked" ? isExpenseChecked(r) : r.posted !== true);
   const scoped = contextual.filter(r=>matchesExpenseFlag(r.paid,paidFilter) && matchesExpenseFlag(r.posted,postedFilter));
-  const visible = scoped
+  const refundRecords=scoped.filter(r=>matchesStatus(r,filter));
+  const visible = refundRecords
     .filter(r => matchesReimbursement(r,effectiveReimbursementFilter))
-    .filter(
-      (r) =>
-        matchesStatus(r,filter),
-    )
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 
   async function updateControl(record, field, value, extra = {}) {
@@ -906,7 +911,7 @@ function MaintenanceForm({
                       <div className="mp-record-description">
                         <span className="mp-plate-badge">
                           <Icon name="truck" size={15} />
-                          {r.plate || 'Sem ve?culo'}
+                          {r.plate || 'Sem veículo'}
                         </span>
                         <h3>{r.service}</h3>
                         {manager && <span className="driver-source-tag">{r.authorProfile === "motorista" ? "Motorista" : r.authorProfile === "colaborador" ? "Colaborador" : "Perfil não registrado"}</span>}
@@ -921,7 +926,7 @@ function MaintenanceForm({
                     <section className="mp-detail-section"><h4>Pagamento</h4>
                     <div className="mp-payment-controls mp-financial-status" aria-label="Status financeiro">
                       <div className={`mp-payment-button ${r.paid ? "is-paid" : ""}`}><span><small>PAGAMENTO</small><strong>{r.paymentDate ? `Pago em ${displayDay(r.paymentDate)}` : r.paid ? "Pago · data não informada" : r.paid === false ? "Não pago" : "Não informado"}</strong></span>
-                        {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem ve?culo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
+                        {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem veículo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
                       </div>
                     </div>
                     {canReimburse && !user.readOnly && <ExpenseReimbursement key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
@@ -930,7 +935,8 @@ function MaintenanceForm({
                     {r.paid && <p className="mp-field-help">Forma de pagamento: {r.paymentMethod?.name || "Não informada"}</p>}
                     </section>
                     <section className="mp-detail-section mp-trip-section"><h4>Viagem e documento vinculado</h4>
-                    {!r.unloading && <div className="mp-cost-details"><span>Viagem ERP <b>{r.trip ? `${r.trip.number} · Empresa ${r.trip.company}` : 'Sem viagem vinculada'}</b></span></div>}
+                    {r.portalTrip && <div className="mp-cost-details"><span>Minha viagem <b>{r.portalTrip.number}</b></span></div>}
+                    {!r.unloading && !r.portalTrip && <div className="mp-cost-details"><span>Viagem ERP <b>{r.trip ? `${r.trip.number} · Empresa ${r.trip.company}` : 'Sem viagem vinculada'}</b></span></div>}
                     {r.unloading && <div className="mp-cost-details">
                       <span>Viagem ERP <b>{r.unloading.trip.number} · Empresa {r.unloading.trip.company}</b></span>
                       <span>Documento <b>{cteLabel(r.unloading.cte)}</b></span><span>Itinerário <b>{documentItinerary(r.unloading.cte)}</b></span>
@@ -979,7 +985,15 @@ function MaintenanceForm({
                       </p>
                     )}
                     </section>
+                    {r.devolucao && <p>Devolvida para correção · {r.devolucao}</p>}
                     <div className="mp-cost-actions">
+                      {canReview && !user.readOnly && !r.paid && !isExpenseChecked(r) && r.authorProfile==='motorista' && <button disabled={saving} onClick={async()=>{
+                        const reason=window.prompt("O que o motorista deve corrigir? Informe pelo menos 5 caracteres.");
+                        if(!reason)return;
+                        setSaving(true);
+                        try {await window.RB_API.devolverDespesa(r.id,r.version,reason);setRecordsAttempt(n=>n+1);}
+                        catch(error){window.alert(error.message);}finally{setSaving(false);}
+                      }}>Devolver ao motorista</button>}
                       {!isExpenseChecked(r) && !r.paid &&
                         !user.readOnly &&
                         (canRegister && (user.admin || String(r.authorId) === String(user.id))) && (
@@ -1021,7 +1035,7 @@ function MaintenanceForm({
                         aria-label="Confirmar exclusão"
                       >
                         <strong>
-                          Excluir {r.plate || 'Sem ve?culo'} · {money(r.amount)}?
+                          Excluir {r.plate || 'Sem veículo'} · {money(r.amount)}?
                         </strong>
                         <p>
                           O lançamento sairá da lista. O motivo e os dados serão
@@ -1072,6 +1086,8 @@ function MaintenanceForm({
                                   check: "Conferido",
                                   uncheck: "Conferência desfeita",
                                   status: "Controle atualizado",
+                                  open_repayment: "Pendência de devolução aberta",
+                                  settle_repayment: "Pendência de devolução baixada",
                                   correct_amount: "Valor corrigido",
                                 }[h.evento] || h.evento}
                               </strong>{" "}
@@ -1082,6 +1098,7 @@ function MaintenanceForm({
                               {h.evento === "status" && <p>Pagamento: {h.depois?.data_pagamento ? displayDay(String(h.depois.data_pagamento).slice(0,10)) : "Não registrado"} · Forma: {h.depois?.forma_pagamento_nome || "Não informada"}</p>}
                               {h.depois?.reembolso && <p>Reembolso: {reimbursementLabels[h.depois.reembolso.status]} · {h.depois.reembolso.customer} · {h.depois.reembolso.document} {h.depois.reembolso.receivedDate && `· Recebido em ${displayDay(h.depois.reembolso.receivedDate)}`}</p>}
                               {h.depois?.descarga && <p>Descarga · Viagem {h.depois.descarga.trip.number} · {cteLabel(h.depois.descarga.cte)} · {documentItinerary(h.depois.descarga.cte)} · {h.depois.descarga.cte.customerName} · Reembolso: {h.depois.descarga.reimbursement ? 'Sim' : 'Não'}</p>}
+                              {["open_repayment","settle_repayment"].includes(h.evento) && h.depois?.pendencia_devolucao && <RepaymentDetails data={h.depois.pendencia_devolucao}/>}
                               {h.evento === "correct_amount" && <p>Valor anterior: {money(Number(h.antes?.valor))} · Novo valor: {money(Number(h.depois?.valor))}<br/>Justificativa: {h.depois?.justificativa_correcao}</p>}
                               {h.evento === "edit" && (
                                 <p>
@@ -1141,10 +1158,10 @@ function MaintenanceForm({
         }} />}
       {reimbursementRecord && canReimburse && <MaintenanceDialog onClose={()=>setReimbursementRecord(null)} saving={saving} step="reimbursement"><div className="mp-form mp-payment-modal mp-reimbursement-modal">
         <header className="mp-reimbursement-header"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Lançar reembolso</h2>
-        <p>{reimbursementRecord.plate || 'Sem ve?culo'} · {money(reimbursementRecord.amount)}</p></header>
+        <p>{reimbursementRecord.plate || 'Sem veículo'} · {money(reimbursementRecord.amount)}</p></header>
         <ExpenseReimbursement onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
       </div></MaintenanceDialog>}
-      {reportOpen && manager && <ExpenseReportDialog records={records} initialFilters={{dateFrom,dateTo,plate:"",trip:tripFilter,vehicle:vehicleFilter,paid:paidFilter,posted:postedFilter,reimbursement:effectiveReimbursementFilter,text:textSearch,source:sourceFilter,status:filter}} Dialog={MaintenanceDialog} onClose={()=>setReportOpen(false)}/>}
+      {reportOpen && manager && <ExpenseReportDialog records={repaymentFilter?records.filter(r=>(r.repayment?.status||'none')===repaymentFilter):records} initialFilters={{dateFrom,dateTo,plate:"",trip:tripFilter,vehicle:vehicleFilter,paid:paidFilter,posted:postedFilter,reimbursement:effectiveReimbursementFilter,text:textSearch,searchMode,source:sourceFilter,status:filter}} Dialog={MaintenanceDialog} onClose={()=>setReportOpen(false)}/>}
       {receiptView && <MaintenanceDialog onClose={() => setReceiptView(null)} saving={false} step="receipt">
         <div className="mp-form mp-payment-modal"><div className="mp-section-title"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Comprovante da despesa</h2><button className="mp-close" onClick={() => setReceiptView(null)} aria-label="Fechar comprovante">×</button></div>
           {receiptView.loading ? <p role="status">Carregando foto…</p> : receiptView.error ? <p role="alert">{receiptView.error}</p> : <div>{Object.entries(receiptView.photos || {invoice:receiptView.receipt}).filter(([,photo])=>photo).map(([kind,photo])=><figure key={kind}><figcaption>{{odometer:"Painel / hodômetro",pump:"Bomba de combustível",invoice:"Nota / comprovante"}[kind]}</figcaption><img className="driver-receipt" src={photo} alt={kind === "invoice" ? "Foto do comprovante da despesa" : `Foto de ${kind === "pump" ? "bomba" : "painel"}`} /></figure>)}</div>}
@@ -1159,6 +1176,18 @@ function MaintenanceForm({
         <div className="mp-payment-modal-actions"><button type="button" className="mp-cancel-edit" disabled={saving} onClick={()=>setUndoReviewRecord(null)}>Cancelar</button><button type="button" className="mp-submit" disabled={saving} onClick={async()=>{if(await confirmRecord(undoReviewRecord,{checked:false}))setUndoReviewRecord(null);}}>{saving ? "Salvando…" : "Confirmar reversão"}</button></div>
       </div></MaintenanceDialog>}
       {canPost && postingRecord && <MaintenanceDialog onClose={()=>setPostingRecord(null)} saving={saving} step="posting"><ExpensePosting record={postingRecord} onSave={updateControl} onClose={()=>setPostingRecord(null)} saving={saving}/></MaintenanceDialog>}
+      {repaymentRecord && canPay && !user.readOnly && <MaintenanceDialog step="repayment" saving={saving} onClose={()=>setRepaymentRecord(null)}>
+        <ExpenseRepayment record={repaymentRecord} busy={saving} onClose={()=>setRepaymentRecord(null)} onSave={async body=>{
+          if(savingRef.current)throw new Error('Aguarde a operação em andamento.');
+          savingRef.current=true;setSaving(true);
+          try{
+            const settle=Boolean(repaymentRecord.repayment);
+            const {record}=await window.RB_API.saveRepayment(repaymentRecord.id,body,settle);
+            setRecords(items=>items.map(item=>item.id===record.id?{...item,repayment:record.repayment,version:record.version}:item));
+            setHistory(null);setMessage(settle?'Devolução recebida e registrada no histórico.':'Pendência de devolução registrada.');
+          }finally{savingRef.current=false;setSaving(false);}
+        }}/>
+      </MaintenanceDialog>}
       {user.admin === true && !isDriver && !user.readOnly && correctionRecord && <MaintenanceDialog onClose={()=>{if(!savingRef.current)setCorrectionRecord(null);}} saving={saving} step="correction"><ExpenseAmountCorrection record={correctionRecord} onClose={()=>setCorrectionRecord(null)} onSave={async body=>{
         if(savingRef.current)throw new Error('Aguarde a operação em andamento.');
         savingRef.current=true;setSaving(true);
@@ -1176,7 +1205,7 @@ function MaintenanceForm({
               <button className="mp-close" type="button" aria-label="Fechar pagamento" disabled={saving || photoBusy} onClick={() => setPaymentRecord(null)}>×</button>
             </header>
             <div className="mp-payment-entry-body">
-            <div className="mp-payment-summary"><span>{paymentRecord.plate || 'Sem ve?culo'} · {paymentRecord.service}</span><strong>{money(paymentRecord.amount)}</strong></div>
+            <div className="mp-payment-summary"><span>{paymentRecord.plate || 'Sem veículo'} · {paymentRecord.service}</span><strong>{money(paymentRecord.amount)}</strong></div>
             <section className="mp-payment-recipient" aria-label="Dados para pagamento">
               <h3>Dados para pagamento</h3>
               <dl>
@@ -1589,10 +1618,10 @@ function MaintenanceForm({
             </div>
             {reimbursementCheckedAt && <p className="mp-card-help">Reembolsos consultados no ERP em {new Date(reimbursementCheckedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}. Use Atualizar lista para consultar novamente.</p>}
             {reimbursementWarning && <p role="alert">{reimbursementWarning}</p>}
-            <ExpenseFilters values={{vehicle:vehicleFilter,text:textSearch,dateFrom,dateTo,paid:paidFilter,posted:postedFilter,status:filter,trip:tripFilter,reimbursement:effectiveReimbursementFilter,source:sourceFilter}}
-              onChange={(key,value)=>({vehicle:setVehicleFilter,text:setTextSearch,dateFrom:setDateFrom,dateTo:setDateTo,paid:setPaidFilter,posted:setPostedFilter,status:setFilter,trip:setTripFilter,reimbursement:setReimbursementFilter,source:setSourceFilter})[key](value)}
-              onClear={()=>{setTextSearch("");setDateFrom("");setDateTo("");setPaidFilter("");setPostedFilter("");setFilter("all");setTripFilter("");setReimbursementFilter("");setSourceFilter("");setVehicleFilter("");}}
-              trips={tripOptions} manager={manager} today={today} records={visible} cardRecords={contextual} loading={recordsLoading||Boolean(recordsError)}/>
+            <ExpenseFilters values={{repayment:repaymentFilter,vehicle:vehicleFilter,text:textSearch,searchMode,dateFrom,dateTo,paid:paidFilter,posted:postedFilter,status:filter,trip:tripFilter,reimbursement:effectiveReimbursementFilter,source:sourceFilter}}
+              onChange={(key,value)=>({repayment:setRepaymentFilter,vehicle:setVehicleFilter,text:setTextSearch,searchMode:setSearchMode,dateFrom:setDateFrom,dateTo:setDateTo,paid:setPaidFilter,posted:setPostedFilter,status:setFilter,trip:setTripFilter,reimbursement:setReimbursementFilter,source:setSourceFilter})[key](value)}
+              onClear={()=>{setTextSearch("");setSearchMode("contains");setDateFrom("");setDateTo("");setPaidFilter("");setPostedFilter("");setFilter("all");setTripFilter("");setReimbursementFilter("");setSourceFilter("");setRepaymentFilter("");setVehicleFilter("");}}
+              trips={tripOptions} manager={manager} today={today} records={visible} cardRecords={contextual} refundRecords={refundRecords} loading={recordsLoading||Boolean(recordsError)}/>
             <div className="mp-records">
               {recordsLoading && <p role="status">Carregando lançamentos…</p>}
               {recordsError && (
@@ -1615,10 +1644,10 @@ function MaintenanceForm({
                       ? "Tente outra placa ou outro filtro."
                       : records.length ? "Os registros continuam no histórico. Ajuste os filtros para encontrá-los." : "Ainda não há despesas cadastradas na frota."}
                   </p>
-                  {records.length > 0 && <button type="button" className="mp-secondary" onClick={() => { setFilter("all"); setReimbursementFilter(""); setTripFilter(""); setTextSearch(""); setDateFrom(""); setDateTo(""); setSourceFilter("");setVehicleFilter(""); setPaidFilter(""); setPostedFilter(""); }}>Mostrar todo o histórico</button>}
+                  {records.length > 0 && <button type="button" className="mp-secondary" onClick={() => { setFilter("all"); setReimbursementFilter(""); setTripFilter(""); setTextSearch("");setSearchMode("contains"); setDateFrom(""); setDateTo(""); setSourceFilter("");setRepaymentFilter("");setVehicleFilter(""); setPaidFilter(""); setPostedFilter(""); }}>Mostrar todo o histórico</button>}
                 </div>
               ) : (
-                <ExpenseHistory onPayment={canPay && !user.readOnly ? openPayment : undefined} onCorrectAmount={user.admin === true && !isDriver && !user.readOnly ? setCorrectionRecord : undefined} onReimbursement={canReimburse && !user.readOnly ? setReimbursementRecord : undefined} onPosting={canPost && !user.readOnly ? setPostingRecord : undefined} onReview={canReview && !user.readOnly ? setReviewRecord : undefined} onUndoReview={canReview && !user.readOnly ? record=>{setError("");setUndoReviewRecord(record);} : undefined} onReceipt={showReceipt} reviewDisabled={saving || user.readOnly} expandGroups={canReview && filter === "unchecked"} records={visible} isDriver={isDriver && !manager} currentPlate={expenseAccess?.plate} renderRecord={renderExpenseRecord} />
+                <ExpenseHistory onRepayment={canPay && !user.readOnly ? setRepaymentRecord : undefined} onPayment={canPay && !user.readOnly ? openPayment : undefined} onCorrectAmount={user.admin === true && !isDriver && !user.readOnly ? setCorrectionRecord : undefined} onReimbursement={canReimburse && !user.readOnly ? setReimbursementRecord : undefined} onPosting={canPost && !user.readOnly ? setPostingRecord : undefined} onReview={canReview && !user.readOnly ? setReviewRecord : undefined} onUndoReview={canReview && !user.readOnly ? record=>{setError("");setUndoReviewRecord(record);} : undefined} onReceipt={showReceipt} reviewDisabled={saving || user.readOnly} expandGroups={Boolean(repaymentFilter) || (canReview && filter === "unchecked")} records={visible} isDriver={isDriver && !manager} currentPlate={expenseAccess?.plate} renderRecord={renderExpenseRecord} />
               )}
             </div>
             {!manager && !recordsLoading && !recordsError && <ExpenseSummary records={visible} />}

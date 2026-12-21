@@ -1,3 +1,7 @@
+import {RepaymentNotice} from './expense-repayment.jsx';
+import {offlineDriver} from './portal-sync.js';
+import ChangePassword from "./change-password.jsx";
+import CteNotifications from "./cte-notifications.jsx";
 import { createScreenLoader } from "./screen-loader.js";
 import { useAppearancePreferences } from "./appearance-preferences.js";
 // Norte Telemetria — App shell, router, sidebar, Tweaks
@@ -22,6 +26,7 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/ {
 }; /*EDITMODE-END*/
 
 const NAV = [
+  { id: "minha-viagem", label: "Minha viagem", icon: "truck", title: "Minha viagem", section: "operacao" },
   {id:"adiantamentos",label:"Adiantamentos e saldos",icon:"money",title:"Controle de adiantamentos e saldos",section:"operacao",permission:"viagens"},
   {id:"bloco-notas",label:"Bloco de notas",icon:"file",title:"Bloco de notas",section:"ferramentas",permission:"bloco-notas"},
   {id:"painel-faturamento",label:"TV · Faturamento",icon:"chart",title:"Faturamento da frota",section:"ferramentas",permission:"faturamento-diario"},
@@ -416,6 +421,7 @@ const App = () => {
   const [frotaMenu, setFrotaMenu] = useState(null);
   const [financeiroMenu, setFinanceiroMenu] = useState(null);
   const [viagensMenu, setViagensMenu] = useState(null);
+  const [cteRequest, setCteRequest] = useState(null);
 
   // Verificar sessÃ£o existente ao carregar
   useEffect(() => {
@@ -424,8 +430,9 @@ const App = () => {
     const token = RB_AUTH.getToken();
     const cachedUser = RB_AUTH.getUser();
     if (token && cachedUser) {
+      if(offlineDriver(cachedUser,token)){setAuth({checking:false,user:cachedUser});return;}
       RB_AUTH.me()
-        .then((data) => setAuth({ checking: false, user: data.user }))
+        .then((data) => { localStorage.setItem("rodobach_user",JSON.stringify(data.user)); setAuth({ checking: false, user: data.user }); })
         .catch((error) => {
           if (!RB_AUTH.getToken()) RB_AUTH.logout();
           else setAuthError(error.message || "Não foi possível verificar sua sessão.");
@@ -469,7 +476,7 @@ const App = () => {
 
   // Load only the authorized active screen; ignore results after navigation.
   useEffect(() => {
-    if (!auth.user || !currentScreen) return;
+    if (!auth.user || auth.user.mustChangePassword || !currentScreen) return;
     if (route.screen === "conferencia-manutencao" && (auth.user.admin || auth.user.permissions?.["conferencia-manutencao"] === true)) {
       window.location.replace("/manutencao-plantao?visao=conferencia");
       return;
@@ -491,6 +498,7 @@ const App = () => {
   };
 
   const handleLogout = () => {
+    setCteRequest(null);
     RB_AUTH.logout();
     setAuth({ checking: false, user: null });
     window.location.hash = "";
@@ -520,6 +528,8 @@ const App = () => {
     return <LoginScreen onLogin={handleLogin} />;
   }
 
+  if (auth.user.mustChangePassword) return <ChangePassword onComplete={handleLogin} onLogout={handleLogout} />;
+
   if (!currentScreen) return <div style={{ padding: 32 }}><p>Seu usuário ainda não possui telas liberadas. Solicite acesso ao administrador.</p><button className="btn" onClick={handleLogout}>Sair</button></div>;
 
   if (loadedScreen !== currentScreen) {
@@ -548,10 +558,14 @@ const App = () => {
   }
 
   // â”€â”€ App autenticado â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  if (currentScreen === "minha-viagem" && !auth.user.admin) {
+    return <main className="mv-mobile"><MinhaViagem user={auth.user} onLogout={handleLogout} /></main>;
+  }
   const sidebarNav = getSidebarNav(visibleNav);
 
   const go = (screen) => setRoute({ screen });
   const onNavigate = (screen) => {
+    if (screen !== "viagens") setCteRequest(null);
     if(screen === "evolucao-custos") setCostFocused(true);
     const standalone = visibleNav.find(item => item.id === screen)?.href;
     if (standalone) { window.location.assign(standalone); return; }
@@ -599,7 +613,10 @@ const App = () => {
       body = <ComprasDemo />;
       break;
     case "viagens":
-      body = <CargasViagensV2 onNavigate={onNavigate} user={auth.user} />;
+      body = <CargasViagensV2 onNavigate={onNavigate} user={auth.user} cteRequest={cteRequest} />;
+      break;
+    case "minha-viagem":
+      body = <MinhaViagem user={auth.user} />;
       break;
     case "folgas-motoristas":
       body = <FolgasMotoristas onNavigate={onNavigate} />;
@@ -1041,8 +1058,12 @@ const App = () => {
       )}
 
       <MainContent
-        renderKey={`${currentScreen}:${t.theme}:${t.density}:${auth.user.id || auth.user.login || "user"}:${currentScreen === "evolucao-custos" ? costFocused : ""}`}
+        renderKey={`${currentScreen}:${t.theme}:${t.density}:${auth.user.id || auth.user.login || "user"}:${currentScreen === "evolucao-custos" ? costFocused : ""}:${cteRequest?.revision || 0}`}
       >
+        <div className="app-pending-notices">
+        {hasScreen("manutencao-plantao") && (auth.user.admin || auth.user.permissions?.["pagamento-despesas"]) && <RepaymentNotice key={auth.user.id}/>}
+        {hasScreen("viagens") && <CteNotifications key={auth.user.id || auth.user.login} onOpen={id => { setCteRequest(previous => ({ id, revision: (previous?.revision || 0) + 1 })); onNavigate("viagens"); }} />}
+        </div>
         {body}
       </MainContent>
 

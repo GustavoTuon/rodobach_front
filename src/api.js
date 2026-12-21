@@ -1,3 +1,4 @@
+import {forgetRoutes} from './portal-sync.js';
 import { trackLoadingActivity } from "./loading-activity.js";
 import { fetchWithTimeout } from "./http.js";
 const LOCAL_API_BASE = import.meta.env.DEV ? "/api" : "http://localhost:3333/api";
@@ -53,6 +54,7 @@ async function requestData(path, options = {}) {
   }
 
   if (response.status === 401) {
+    forgetRoutes(window.RB_AUTH?.getUser());
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     window.dispatchEvent(new Event("rodobach:unauthorized"));
@@ -105,15 +107,23 @@ window.RB_AUTH = {
   }),
 
   logout: () => {
+    forgetRoutes(window.RB_AUTH?.getUser());
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   },
 
+  changePassword: async (currentPassword,newPassword) => {
+    const result=await apiRequest("/auth/change-password",{method:"POST",body:JSON.stringify({currentPassword,newPassword})});
+    localStorage.setItem(TOKEN_KEY,result.token);
+    localStorage.setItem(USER_KEY,JSON.stringify(result.user));
+    return result;
+  },
   me: () => apiRequest("/auth/me"),
 };
 
 // ── API ───────────────────────────────────────────────────────────────────────
 window.RB_API = {
+  importDrivers: payload => apiRequest("/usuarios/importar-motoristas",{method:"POST",body:JSON.stringify(payload)}),
   listDriverAdvances: () => apiRequest('/viagens/adiantamentos-motoristas'),
   listColaboradores: (filters={}) => apiRequest(`/frota/colaboradores${buildQuery(filters)}`),
   getColaborador: codigo => apiRequest(`/frota/colaboradores/${encodeURIComponent(codigo)}`),
@@ -230,6 +240,18 @@ window.RB_API = {
   reportNaoCarregadasV2: () => apiRequest("/cargas-viagens-v2/nao-carregadas"),
   markNaoCarregadaV2: (id,payload) => apiRequest(`/cargas-viagens-v2/cargas/${id}/nao-carregada`,{method:"POST",body:JSON.stringify(payload)}),
   getCargasViagensV2Resumo: () => apiRequest("/cargas-viagens-v2/resumo"),
+  getPendenciasCte: () => requestData("/cargas-viagens-v2/pendencias-cte"),
+  contasPortal: () => apiRequest('/cargas-viagens-v2/contas-portal'),
+  painelMotoristas: () => requestData('/cargas-viagens-v2/painel-motoristas'),
+  registrarParada: (id,event) => requestData(`/minha-viagem/${id}/eventos`,{method:'POST',body:JSON.stringify(event)}),
+  fotosPortal: () => apiRequest('/canhotos/portal'),
+  fotoPortal: id => apiRequest('/canhotos/portal/'+id),
+  revisarFoto: (id,revisao,motivo) => apiRequest('/canhotos/portal/'+id,{method:'PUT',body:JSON.stringify({revisao,motivo})}),
+  devolverDespesa: (id,version,reason) => apiRequest('/manutencao-plantao/conferencia/'+id+'/devolver',{method:'PATCH',body:JSON.stringify({version,reason})}),
+  minhasViagens: () => apiRequest('/minha-viagem'),
+  minhaViagem: id => apiRequest(`/minha-viagem/${id}`),
+  usuariosMinhaViagem: () => apiRequest('/minha-viagem/usuarios'),
+  vincularMinhaViagem: (id, usuarioId) => apiRequest(`/minha-viagem/${id}/vinculo`, {method:'PUT',body:JSON.stringify({usuarioId})}),
   getCargasViagensV2Filtros: () => apiRequest("/cargas-viagens-v2/filtros"),
   listCargasV2: (filters = {}) =>
     apiRequest(`/cargas-viagens-v2/cargas${buildQuery(filters)}`),
@@ -464,6 +486,9 @@ window.RB_API = {
   updatePlantao: (id, body, conference = false) => apiRequest(`/manutencao-plantao/${conference ? "conferencia" : "lancamentos"}/${encodeURIComponent(id)}`, {method:"PUT",body:JSON.stringify(body)}),
   deletePlantao: (id, body, conference = false) => apiRequest(`/manutencao-plantao/${conference ? "conferencia" : "lancamentos"}/${encodeURIComponent(id)}`, {method:"DELETE",body:JSON.stringify(body)}),
   receiptPlantao: (id, conference = false) => apiRequest(`/manutencao-plantao/${conference ? "conferencia" : "lancamentos"}/${encodeURIComponent(id)}/comprovante`),
+  searchRepaymentDrivers: (q,plate) => apiRequest('/manutencao-plantao/motoristas-devolucao'+buildQuery({q,plate})),
+  pendingRepayments: () => apiRequest('/manutencao-plantao/pendencias-devolucao'),
+  saveRepayment: (id,body,settle) => apiRequest('/manutencao-plantao/lancamentos/'+encodeURIComponent(id)+'/pendencia'+(settle?'/baixa':''),{method:settle?'PATCH':'POST',body:JSON.stringify(body)}),
   correctPlantaoAmount: (id, body) => apiRequest(`/manutencao-plantao/lancamentos/${encodeURIComponent(id)}/corrigir-valor`, {method:"PATCH",body:JSON.stringify(body)}),
   historyPlantao: (id, conference = false) => apiRequest(`/manutencao-plantao/${conference ? "conferencia" : "lancamentos"}/${encodeURIComponent(id)}/historico`),
   checkPlantao: (id, version, changes = {}) => apiRequest(`/manutencao-plantao/conferencia/${encodeURIComponent(id)}`, {method:"PATCH",body:JSON.stringify({version,...changes})}),

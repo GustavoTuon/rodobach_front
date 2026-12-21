@@ -1,3 +1,4 @@
+import {submit as submitPortal} from './portal-sync.js';
 import ExpenseWithoutVehicle from './expense-without-vehicle.jsx';
 import {useExpenseDuplicateWarning} from "./expense-duplicate-warning.jsx";
 import {supplierLabel} from "./expense-supplier-origin.js";
@@ -52,14 +53,16 @@ export async function prepareReceipt(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export default function DriverExpenseWizard({ record, user, fleet, fleetLoading, fleetError, onRetryFleet, onSaved, onClose, onMaintenance, manager, Dialog, FleetSelect, sanitizeAmount }) {
-  const [draft] = useState(()=>readExpenseDraft(user,"expense",record));
+export default function DriverExpenseWizard({ portal, record, user, fleet, fleetLoading, fleetError, onRetryFleet, onSaved, onClose, onMaintenance, manager, Dialog, FleetSelect, sanitizeAmount }) {
+  const draftKind = portal ? "portal-"+fleet[0]+"-"+(portal.tripId || "sem-viagem")+"-"+portal.category : "expense";
+  const [draft] = useState(()=>portal?.preview ? null : readExpenseDraft(user,draftKind,record));
+  const [requestId] = useState(()=>portal && !record && !portal.preview ? draft?.requestId || crypto.randomUUID() : undefined);
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
   const [savedRecord,setSavedRecord] = useState(null);
   const [paymentDetails,setPaymentDetails] = useState(draft?.paymentDetails ?? record?.paymentDetails ?? null);
   const [supplierSelection,setSupplierSelection] = useState(draft?.supplierSelection ?? {codigo:record?.supplierCode,empresa:record?.supplierCompany});
-  const [category, setCategory] = useState(draft?.category ?? (record?.service || ""));
+  const [category, setCategory] = useState(portal?.category ?? draft?.category ?? (record?.service || ""));
   const [documentType,setDocumentType]=useState(draft?.documentType ?? record?.documentType ?? '');
   const [tireFireNumber,setTireFireNumber]=useState(draft?.tireFireNumber ?? record?.tireFireNumber ?? '');
   const [expenseTrip,setExpenseTrip]=useState(draft?.expenseTrip ?? (record?.trip ? {trip:record.trip} : null));
@@ -139,7 +142,7 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
   const [error, setError] = useState("");
   const busy = useRef(false);
   const duplicateNotice=useExpenseDuplicateWarning();
-  const draftWarning = useExpenseDraft(user,"expense",record,{withoutVehicle,reimbursementExpected,category,plate,date,expenseTime,amount,liters,supplier,location,note,documentNumber,photos,fuelType,customerName,fuelAmount,hasArla,arlaLiters,arlaAmount,receiptReason,unloading,documentType,tireFireNumber,expenseTrip,paymentDetails,supplierSelection},!done && Boolean(category || photos.invoice));
+  const draftWarning = useExpenseDraft(user,draftKind,record,{requestId,withoutVehicle,reimbursementExpected,category,plate,date,expenseTime,amount,liters,supplier,location,note,documentNumber,photos,fuelType,customerName,fuelAmount,hasArla,arlaLiters,arlaAmount,receiptReason,unloading,documentType,tireFireNumber,expenseTrip,paymentDetails,supplierSelection},!portal?.preview && !done && Boolean(category || photos.invoice));
   const knownPhotos=record?.photoKinds || {invoice:record?.hasReceipt};
   const hasPhoto=["odometer","pump","invoice"].some(kind=>photos[kind] !== undefined ? Boolean(photos[kind]) : knownPhotos[kind]);
   const applySuggestion=(field,value)=>{
@@ -154,7 +157,7 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
   const fuel = category === "Abastecimento";
   const stepIndexes = category && !fuel ? [0,1,3,4,5,6] : [0,1,2,3,4,5,6];
   const stepNumber = stepIndexes.indexOf(step) + 1;
-  const [showTimeCorrection, setShowTimeCorrection] = useState(false);
+  const [showTimeCorrection, setShowTimeCorrection] = useState(Boolean(portal && fuel));
   function validate() {
     if (step === lastStep && paymentDetails && (!paymentDetails.holderName.trim() || !paymentDetails.pixKey.trim())) return "Preencha o nome do titular e a chave PIX, ou desative os dados para pagamento.";
     if (!category) return "Escolha o tipo de despesa.";
@@ -167,7 +170,7 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
     if (expenseTime && new Date(`${date}T${expenseTime.length===5 ? expenseTime+":00" : expenseTime}-03:00`)>new Date()) return "O horário da despesa não pode estar no futuro.";
     if (step >= 3 && (!Number.isFinite(number(amount)) || number(amount) <= 0 || number(amount) > 999999.99)) return "Informe um valor entre R$ 0,01 e R$ 999.999,99.";
     if (step >= 3 && fuel && (!Number.isFinite(number(liters)) || number(liters) <= 0 || number(liters) > 9999)) return "Informe a quantidade de litros abastecidos.";
-    if (step >= 2 && fuel && (kmLoading || !kmReference)) return "Aguarde uma leitura valida da telemetria para continuar.";
+    if (step >= 2 && fuel && !(portal && !navigator.onLine) && (kmLoading || !kmReference)) return "Aguarde uma leitura valida da telemetria para continuar.";
     if (step >= 2 && ((fuel && odometer === "") || (odometer !== "" && (!/^\d+(?:,\d)?$/.test(odometer) || number(odometer) > 9999999.9)))) return "Informe o hodômetro em quilômetros, com até uma casa decimal.";
     if (step >= 3 && fuel && fuelAmount && (!Number.isFinite(number(fuelAmount)) || number(fuelAmount) <= 0 || number(fuelAmount) > number(amount))) return "O valor do combustível deve ser positivo e não pode superar o total da despesa.";
     if (step >= 3 && fuel && hasArla) {
@@ -187,9 +190,10 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
     const invalid = validate(); setError(invalid || ""); if (invalid) { if (step === 0 && fuel && !expenseTime) setShowTimeCorrection(true); return; }
     if (step === 0 && category === "Manutenção" && !record && onMaintenance) { onMaintenance(photos.invoice ? {photos,date,amount,supplier,documentNumber,plate} : null); return; }
     if (step < lastStep) { setStep(stepIndexes[stepNumber]); return; }
+    if (portal?.preview) { setError("Prévia do administrador. O envio está desativado."); return; }
     busy.current = true; setSaving(true);
     try {
-      const body = { ...(!record && category!=="Descarga" ? {reimbursementExpected} : {}), source: record?.source || "motorista", service: category, plate:withoutVehicle ? "" : plate, withoutVehicle, expenseDate: date, expenseTime:expenseTime || null, receiptReason, documentType,tireFireNumber:!withoutVehicle && category==='Manutenção' ? tireFireNumber.trim() : '',trip:!withoutVehicle && category!=='Descarga' && expenseTrip?.trip ? {company:expenseTrip.trip.company,number:expenseTrip.trip.number} : null, amount: number(amount),
+      const body = { ...(requestId ? {requestId} : {}), ...(portal?.tripId ? {portalTripId:portal.tripId} : {}), ...(!record && category!=="Descarga" ? {reimbursementExpected} : {}), source: record?.source || "motorista", service: category, plate:withoutVehicle ? "" : plate, withoutVehicle, expenseDate: date, expenseTime:expenseTime || null, receiptReason, documentType,tireFireNumber:!withoutVehicle && category==='Manutenção' ? tireFireNumber.trim() : '',trip:!withoutVehicle && category!=='Descarga' && expenseTrip?.trip ? {company:expenseTrip.trip.company,number:expenseTrip.trip.number} : null, amount: number(amount),
         ...(category==='Descarga' ? {unloading:{trip:{company:unloading.trip.company,number:unloading.trip.number},cte:{company:unloading.cte.company,series:unloading.cte.series,code:unloading.cte.code},reimbursement:unloading.reimbursement}} : {}),
         liters: fuel ? number(liters) : null, odometer: withoutVehicle || odometer === "" ? null : number(odometer), supplier: supplier.trim(), supplierCode:supplierSelection.codigo ?? null,supplierCompany:supplierSelection.empresa ?? null,
         paymentDetails:paymentDetails ? {holderName:paymentDetails.holderName.trim(),pixKey:paymentDetails.pixKey.trim()} : null,
@@ -197,10 +201,10 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
         arlaLiters: fuel && hasArla ? number(arlaLiters) : null, arlaAmount: fuel && hasArla ? number(arlaAmount) : null,
         photos, fuelAmount: fuel && fuelAmount ? number(fuelAmount) : null,
       };
-      if(!await duplicateNotice.check(body,record?.id))return;
-      const result = record ? await window.RB_API.updatePlantao(record.id, { ...body, version: record.version }, manager) : await window.RB_API.createPlantao(body);
-      try {clearExpenseDraft(user,"expense",record);} catch { /* Saving the expense already succeeded. */ }
-      setSavedRecord(result.record); onSaved(result.record); setDone(true);
+      if((!portal || navigator.onLine) && !await duplicateNotice.check(body,record?.id))return;
+      const result = record ? await window.RB_API.updatePlantao(record.id, { ...body, version: record.version }, manager) : portal ? await submitPortal(user,"expense",portal.tripId,body) : await window.RB_API.createPlantao(body);
+      try {clearExpenseDraft(user,draftKind,record);} catch { /* Saving the expense already succeeded. */ }
+      setSavedRecord(result.record || result); onSaved(result.record || result); setDone(true);
     } catch (error) { setError(error.message || "Não foi possível enviar. Seus dados continuam aqui para tentar novamente."); }
     finally { busy.current = false; setSaving(false); }
   }
@@ -208,23 +212,23 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
     {done ? <div className="mp-complete driver-complete">
       <span className="driver-trophy" aria-hidden="true">✓</span>
       <p className="mp-eyebrow">JORNADA CONCLUÍDA · {stepIndexes.length} DE {stepIndexes.length}</p>
-      <h2 id="mp-edit-title" data-step-title tabIndex={-1}>{record ? "Despesa atualizada!" : "Despesa enviada!"}</h2>
+      <h2 id="mp-edit-title" data-step-title tabIndex={-1}>{savedRecord?.queued ? "Salva neste aparelho" : record ? "Despesa atualizada!" : "Despesa enviada!"}</h2>
       <p>{plate || 'Sem veículo'} · {category} · {currency(number(amount))}</p>
-      <p>Seu registro chegou à conferência. Acompanhe o pagamento e o lançamento na sua lista.</p>
-      <ExpenseWhatsappSummary record={savedRecord}/>
+      <p>{savedRecord?.queued ? "O envio será retomado quando houver conexão e o portal estiver aberto." : "Seu registro chegou à conferência. Acompanhe o pagamento e o lançamento na sua lista."}</p>
+      {!savedRecord?.queued && <ExpenseWhatsappSummary record={savedRecord}/>}
       <button className="mp-submit" onClick={onClose}>Ver minhas despesas</button>
     </div> : <form className="mp-form mp-wizard driver-wizard" onSubmit={advance} noValidate>
       <header className="mp-wizard-header">
         <div className="mp-section-title"><div><p className="mp-eyebrow">{record ? "AJUSTAR DESPESA" : "REGISTRO DE BORDO"} · ETAPA {stepNumber} DE {stepIndexes.length}</p>
-          <h2 id="mp-edit-title" data-step-title tabIndex={-1}>{["O que aconteceu na viagem?", "Em qual veículo e dia?", "Qual é a quilometragem?", fuel ? "Quantos litros e qual o valor?" : "Qual foi o valor da despesa?", fuel ? "Em qual posto abasteceu?" : "Quem forneceu o serviço?", "Confira a nota ou justificativa", "Tudo certo para enviar?"][step]}</h2></div>
+          <h2 id="mp-edit-title" data-step-title tabIndex={-1}>{[portal ? category+" · "+plate : "O que aconteceu na viagem?", "Em qual veículo e dia?", "Qual é a quilometragem?", fuel ? "Quantos litros e qual o valor?" : "Qual foi o valor da despesa?", fuel ? "Em qual posto abasteceu?" : "Quem forneceu o serviço?", "Confira a nota ou justificativa", "Tudo certo para enviar?"][step]}</h2></div>
           <button type="button" className="mp-close" aria-label="Fechar despesa" disabled={saving || photoLoading} onClick={onClose}>×</button></div>
         <div className="mp-progress" role="progressbar" aria-label="Progresso da despesa" aria-valuemin={0} aria-valuemax={stepIndexes.length} aria-valuenow={stepNumber}><span style={{width:`${stepNumber / stepIndexes.length * 100}%`}} /></div>
         <ol className="mp-steps driver-steps" style={{gridTemplateColumns:`repeat(${stepIndexes.length}, minmax(0, 1fr))`}}>{stepIndexes.map((i, position) => <li key={steps[i]} className={i <= step ? "is-active" : ""} aria-current={i === step ? "step" : undefined}><span>{i < step ? "✓" : position + 1}</span>{i < step ? <button type="button" className="mp-step-back" aria-label={`Voltar para ${steps[i]}`} disabled={saving || photoLoading} onClick={()=>{setStep(i);setError("");}}>{steps[i]}</button> : steps[i]}</li>)}</ol>
       </header>
       <div className="mp-wizard-body">
         {step !== 0 && draftWarning && <p role="status">{draftWarning}</p>}
-        {step === 0 && <div className="driver-draft-bar"><p className="mp-field-help">{draftWarning || (draft ? "Rascunho recuperado. Confira os dados antes de enviar." : "Seu progresso é salvo neste aparelho.")}</p>
-        {(draft || category || photos.invoice) && <button type="button" className="mp-cancel-edit" disabled={saving || photoLoading} onClick={()=>{try {clearExpenseDraft(user,"expense",record);onClose();} catch {setError("Não foi possível descartar o rascunho.");}}}>Descartar rascunho</button>}</div>}
+        {step === 0 && <div className="driver-draft-bar"><p className="mp-field-help">{portal?.preview ? "Prévia do administrador. O envio está desativado." : draftWarning || (draft ? "Rascunho recuperado. Confira os dados antes de enviar." : "Seu progresso é salvo neste aparelho.")}</p>
+        {(draft || category || photos.invoice) && <button type="button" className="mp-cancel-edit" disabled={saving || photoLoading} onClick={()=>{try {clearExpenseDraft(user,draftKind,record);onClose();} catch {setError("Não foi possível descartar o rascunho.");}}}>Descartar rascunho</button>}</div>}
         <p className="driver-encouragement" hidden={step === 0}>{["Um passo de cada vez. Vamos começar pelo tipo de despesa.", "Boa! Agora identifique o veículo e a data.", "Confira o km recebido automaticamente pela telemetria.", fuel ? "Agora informe os litros e os valores do abastecimento." : "Informe quanto custou.", "Identifique o estabelecimento e a cidade, se souber.", "Quase lá! Uma foto ajuda a equipe a conferir.", "Último passo: confira os dados e envie com tranquilidade."][step]}</p>
         {step === 0 && <>
           <details className="driver-step-photos driver-initial-receipt" open>
@@ -233,8 +237,8 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
               onPhoto={(kind,photo)=>setPhotos(current=>({...current,[kind]:photo}))} onApply={applySuggestion} onLoadSaved={loadSavedPhotos} onBusy={setPhotoLoading}
               values={{amount,fuelAmount,liters,date:dateConfirmed ? date : "",expenseTime,supplier,location,documentNumber,fuelType,customerName}} />
           </details>
-          <p className="mp-field-help">Você também pode preencher manualmente. Escolha o tipo de despesa para continuar.</p>
-          <div className="driver-categories">{categories.map(([name, icon, description]) => <button type="button" key={name} aria-pressed={category === name} className={category === name ? "selected" : ""} disabled={photoLoading} onClick={() => {setCategory(name);if(name !== "Outros"){setWithoutVehicle(false);}setError("");}}><span aria-hidden="true">{icon}</span><span><strong>{name}</strong><small>{description}</small></span><b aria-hidden="true">{category === name ? "✓" : "→"}</b></button>)}</div>
+          {!portal && <><p className="mp-field-help">Você também pode preencher manualmente. Escolha o tipo de despesa para continuar.</p>
+          <div className="driver-categories">{categories.filter(([name])=>user.expenseProfile!=="motorista" || ["Manutenção","Abastecimento"].includes(name)).map(([name, icon, description]) => <button type="button" key={name} aria-pressed={category === name} className={category === name ? "selected" : ""} disabled={photoLoading} onClick={() => {setCategory(name);if(name !== "Outros"){setWithoutVehicle(false);}setError("");}}><span aria-hidden="true">{icon}</span><span><strong>{name}</strong><small>{description}</small></span><b aria-hidden="true">{category === name ? "✓" : "→"}</b></button>)}</div></>}
           {fuel && <details className="driver-step-photos driver-time-correction" open={showTimeCorrection} onToggle={e=>setShowTimeCorrection(e.currentTarget.open)}>
             <summary>Ajustar horário da nota</summary>
             <p className="mp-field-help">Use apenas se a leitura não encontrou o horário ou se precisar corrigi-lo. Ele permite consultar o KM do abastecimento.</p>
@@ -246,7 +250,7 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
           {!withoutVehicle && fleetError && <p role="alert">{fleetError} <button type="button" onClick={onRetryFleet}>Tentar carregar frota</button></p>}
           <label>Data da despesa<input type="date" max={today()} value={date} onChange={e => editDate(e.target.value)} /></label>
           {!record && category!=="Descarga" && <ExpenseReimbursementChoice value={reimbursementExpected} onChange={setReimbursementExpected}/>}
-          {!withoutVehicle && fleet.includes(plate) && (category==='Descarga' ? <ExpenseUnloading key={plate} plate={plate} value={unloading} onChange={setUnloading}/> : <ExpenseUnloading key={plate} plate={plate} value={expenseTrip} onChange={setExpenseTrip} tripOnly required={fuel}/>)}
+          {!withoutVehicle && fleet.includes(plate) && (category==='Descarga' ? <ExpenseUnloading key={plate} plate={plate} value={unloading} onChange={setUnloading}/> : <ExpenseUnloading key={plate} plate={plate} value={expenseTrip} onChange={setExpenseTrip} portalUser={portal && !portal.preview ? user : null} tripOnly required={fuel}/>)}
           <p className="mp-field-help">Registrado por {user.nome || user.login}.</p></>}
         {step === 2 && <><label>Hodômetro (km){!fuel && " — opcional"}<input type="text" readOnly aria-describedby="driver-km-help" placeholder="Aguardando telemetria" value={odometer} /></label><small id="driver-km-help" className="mp-field-help">Preenchido somente pela telemetria da placa e da data selecionadas.</small>
           {kmLoading && <p role="status">Buscando o último km do veículo…</p>}
@@ -305,7 +309,7 @@ export default function DriverExpenseWizard({ record, user, fleet, fleetLoading,
         {error && <p className="mp-feedback error" role="alert">{error}</p>}
       </div>
       <footer className="mp-wizard-actions"><button className="mp-cancel-edit" type="button" disabled={saving || photoLoading} onClick={() => step ? (setStep(stepIndexes[stepNumber - 2]),setError("")) : onClose()}>{step ? "Voltar" : "Voltar às despesas"}</button>
-        <button className="mp-submit" type="submit" disabled={saving || photoLoading || user.readOnly}>{duplicateNotice.warning ? "Aguardando sua decisão…" : saving ? "Enviando…" : step === lastStep ? record ? "Salvar despesa" : "Enviar para conferência" : "Próximo passo"}<span aria-hidden="true">→</span></button>
+        <button className="mp-submit" type="submit" disabled={saving || photoLoading || user.readOnly || (portal?.preview && step===lastStep)}>{duplicateNotice.warning ? "Aguardando sua decisão…" : saving ? "Enviando…" : step === lastStep ? record ? "Salvar despesa" : "Enviar para conferência" : "Próximo passo"}<span aria-hidden="true">→</span></button>
         <p>{step === lastStep ? "Seu registro será salvo ao enviar." : `${stepNumber} de ${stepIndexes.length} etapas`}</p></footer>
     </form>}
   </Dialog>;

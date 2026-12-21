@@ -31,3 +31,13 @@ it('opens safely when browser storage is blocked',async()=>{
  render(<Screen user={{id:'blocked'}}/>);
  expect(screen.getByRole('button',{name:/^Cargas \d/}).className).toBe('active');
 });
+it('opens the trip from the notification and filters pending trips',async()=>{
+ window.React=React;window.Icon=()=>null;
+ const trips=vi.fn(async()=>({items:[],total:0,totalPages:1}));
+ window.RB_API={listCargasV2:vi.fn(async()=>({items:[],total:0,totalPages:1})),listViagensV2:trips,getCargasViagensV2Resumo:vi.fn(async()=>({})),getCargasViagensV2Filtros:vi.fn(async()=>({})),getViagemV2:vi.fn(async()=>{throw new Error('Viagem indisponível');})};
+ await import('./cargas-viagens-v2.jsx');const Screen=window.CargasViagensV2;
+ render(<Screen user={{id:'notification-user'}} cteRequest={{id:'42',revision:1}}/>);
+ await waitFor(()=>expect(window.RB_API.getViagemV2).toHaveBeenCalledWith('42'));
+ await waitFor(()=>expect(trips).toHaveBeenCalledWith(expect.objectContaining({status:'aguardando_cte',dateFrom:'',dateTo:''})));
+ expect(screen.getByRole('button',{name:/^Viagens \d/}).className).toBe('active');
+});

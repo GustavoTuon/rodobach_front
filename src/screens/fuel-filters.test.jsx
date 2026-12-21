@@ -46,9 +46,9 @@ it("applies vehicle and fuel together and keeps them when changing period", asyn
       expect.objectContaining({ combustivel: "67", placa: "ABC1234" }),
     ),
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Últimos 3 meses fechados" }),
-  );
+  const period=screen.getByRole("combobox", {name:"Período rápido"});
+  const preset=screen.getByRole("option", {name:"Últimos 3 meses fechados"});
+  fireEvent.change(period,{target:{value:preset.value}});
   await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
   expect(get.mock.calls[2][0]).toEqual(
     expect.objectContaining({ combustivel: "67", placa: "ABC1234" }),

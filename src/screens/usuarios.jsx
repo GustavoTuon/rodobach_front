@@ -1,5 +1,6 @@
 ﻿const { useState, useEffect, useRef } = React;
 
+import DriverImport from "../driver-import.jsx";
 import { EXTRA_SCREEN_PERMISSIONS } from "../screen-permissions.js";
 import { PERMISSION_ITEMS as TELAS, isPermissionEffective, filterPermissionGroups } from "../user-permissions.js";
 
@@ -211,7 +212,10 @@ const GerenciarUsuarios = ({ onNavigate }) => {
         if (!payload.telemetria_motorista_id) throw new Error("Selecione o motorista da telemetria.");
         payload.admin = false;
         payload.perm_conferencia_manutencao = false;
-      } else payload.telemetria_motorista_id = null;
+      } else {
+        payload.telemetria_motorista_id = null;
+        if (payload.perfil_despesas === "terceiro") { payload.admin = false; payload.perm_conferencia_manutencao = false; }
+      }
       if (!payload.senha) delete payload.senha;
       if (modal === "create") {
         await RB_API.createUsuario(payload);
@@ -282,6 +286,7 @@ const GerenciarUsuarios = ({ onNavigate }) => {
         </button>
       </div>
 
+      <DriverImport onImported={carregar} />
       {/* Tabela */}
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {loading ? (
@@ -629,6 +634,7 @@ const GerenciarUsuarios = ({ onNavigate }) => {
                       ...(event.target.value === "motorista" ? {admin: false, perm_conferencia_manutencao: false, perm_manutencao_plantao: true} : {})}))}>
                     <option value="colaborador">Colaborador — todas as placas</option>
                     <option value="motorista">Motorista — placa da telemetria</option>
+                    <option value="terceiro">Terceiro — somente itinerário</option>
                   </select>
                 </label>
                 {form.perfil_despesas === "motorista" && <>
@@ -663,7 +669,7 @@ const GerenciarUsuarios = ({ onNavigate }) => {
               >
                 <Toggle
                   value={form.admin}
-                  disabled={form.perfil_despesas === "motorista"}
+                  disabled={form.perfil_despesas !== "colaborador"}
                   onChange={(v) => set("admin", v)}
                   label="Administrador (pode cadastrar usuários)"
                 />

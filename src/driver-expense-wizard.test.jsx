@@ -128,7 +128,9 @@ it('Outros sem veiculo limpa placa e viagem e nao exige frota ou telemetria',()=
 it('motorista e abastecimento nao oferecem lancamento sem veiculo',()=>{
  window.RB_API={};
  render(<Wizard user={{login:'teste',expenseProfile:'motorista'}} fleet={fleet} Dialog={Dialog} FleetSelect={FleetSelect} sanitizeAmount={sanitizeAmount}/>);
- fireEvent.click(screen.getByRole('button',{name:/Outros/}));next();
+ expect(screen.queryByRole('button',{name:/Outros/})).toBeNull();
+ expect(screen.queryByRole('button',{name:/Descarga/})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/Manutenção/}));next();
  expect(screen.queryByRole('checkbox',{name:/Despesa sem ve\u00edculo/})).toBeNull();
 });
 

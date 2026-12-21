@@ -1,0 +1,12 @@
+.road-panel{border:1px solid var(--border);border-radius:14px;margin:16px 0;background:var(--surface,var(--bg));font-size:13px;overflow-wrap:anywhere}
+.road-panel>button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px 18px;border:0;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-weight:650}
+.road-panel>button span{font-size:20px;color:var(--brand-blue)}
+.road-panel>div{padding:0 18px 16px}
+.road-tools,.road-panel summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0}
+.road-panel summary{border-top:1px solid var(--border);cursor:pointer;justify-content:space-between}
+.road-panel summary:after{content:'⌄'}
+.road-panel summary strong{flex:1;min-width:160px}
+.road-panel input[type=search]{padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;width:min(310px,100%)}
+.road-panel p{margin:12px 0;line-height:1.6}
+.road-panel img{width:min(100%,700px);height:auto}
+.road-warn{color:var(--warn,#bf6c15)}

@@ -1,3 +1,4 @@
+import { ProofInbox } from '../portal-office.jsx';
 const CanhotoStatusBadge = ({ item }) => {
   if (!item.recebido) return <span className="badge warn">Pendente</span>;
   if (item.origemBaixa === "erp") return <span className="badge info">Recebido no ERP</span>;
@@ -187,6 +188,7 @@ const ControleCanhotos = () => {
   return <div className="view canhotos-view">
     <div className="page-head"><div><h1>Controle de canhotos</h1><div className="sub">Confira os documentos entregues pelos motoristas após o retorno das viagens.</div>{atualizadoEm && <div className="canhoto-updated">Atualizado em {atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>}</div></div>
 
+    <ProofInbox onFind={cte=>{const filters={...padrao,status:"todos",cte:String(cte)};setFiltros(filters);setConsulta(filters);}} />
     <div className="canhoto-metrics">
       <Metric label="Canhotos no período" value={data.resumo.total} sub={`${data.resumo.viagens || 0} viagens`} active={filtros.status === "todos" && filtros.proprietario === "todos"} onClick={() => aplicarAtalho("todos", "todos")}/>
       <Metric label="Pendentes" value={data.resumo.pendentes} sub="Prioridade operacional" tone="var(--warn)" active={filtros.status === "pendente" && filtros.proprietario === "todos"} onClick={() => aplicarAtalho("todos", "pendente")}/>
