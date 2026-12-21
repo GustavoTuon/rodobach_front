@@ -62,8 +62,9 @@ it.each(['manutencao-plantao','pagamento-despesas','lancamento-despesas','reembo
  window.RB_AUTH.me.mockResolvedValue({user:{id:42,login:'isolated',permissions:{[key]:true}}});
  render(<MaintenanceDemo/>);
  const row=await screen.findByRole('article');
+ await openExpenseDetails();
  expect(row.textContent).toContain('Pago');expect(row.textContent).toContain('Lançado');expect(row.textContent).toContain('Conferido');
- expect(Boolean(screen.queryByRole('button',{name:/Editar pagamento/}))).toBe(key==='pagamento-despesas');
+ expect(screen.queryAllByRole('button',{name:/Editar pagamento/})).toHaveLength(key==='pagamento-despesas'?2:0);
  expect(Boolean(screen.queryByRole('button',{name:'Vincular documento ERP'}))).toBe(key==='lancamento-despesas');
  expect(Boolean(screen.queryByRole('button',{name:'Salvar reembolso'}))).toBe(key==='reembolso-despesas');
  expect(screen.queryByRole('button',{name:'Marcar como conferido'})).toBeNull();
@@ -309,6 +310,7 @@ it("comprovante atrasado não substitui a foto de outra despesa",async()=>{
  window.RB_API.receiptPlantao=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{resolveFirst=resolve;})).mockResolvedValueOnce({photos:{invoice:"data:image/png;base64,second"}});
  render(<MaintenanceDemo/>);await screen.findByRole("button",{name:"Todo o período"});
  fireEvent.click(screen.getByRole("button",{name:"Todo o período"}));
+  await openExpenseDetails();
  const buttons=await screen.findAllByRole("button",{name:"Ver comprovante"});
  fireEvent.click(buttons[0]);fireEvent.click(screen.getByRole("button",{name:"Fechar comprovante"}));fireEvent.click(buttons[1]);
  expect((await screen.findByAltText("Foto do comprovante da despesa")).getAttribute("src")).toBe("data:image/png;base64,second");
@@ -418,6 +420,16 @@ afterEach(() => {
   delete window.RB_API;
   delete window.LoginScreen;
 });
+async function openExpenseDetails() {
+  const rows=await screen.findAllByRole('article');
+  for(const row of rows){
+    const group=row.closest('.mp-plate-group');
+    if(group&&!group.open)fireEvent.click(group.querySelector('summary'));
+    const detail=row.querySelector('.mp-expense-detail');
+    if(!detail.open)fireEvent.click(detail.querySelector('summary'));
+    await within(row).findByRole('heading',{name:'Dados da despesa'});
+  }
+}
 async function openForm() {
   if (!screen.queryByRole("dialog"))
     fireEvent.click(
@@ -597,6 +609,7 @@ it("mostra placa, data e comprovante e salva edição com controle de versão", 
     target: { value: "NF-321" },
   });
   await submit();
+  await openExpenseDetails();
   expect(screen.getByRole("article").textContent).toContain("ABC1234");
   expect(screen.getByText("30/09/2026", {selector:"time"})).toBeTruthy();
   expect(screen.getByText("NF-321")).toBeTruthy();
@@ -627,6 +640,7 @@ it("exclusão exige motivo, permite cancelar e preserva registro em caso de falh
     .fn()
     .mockRejectedValueOnce(new Error("Falha ao excluir"))
     .mockResolvedValue({ ok: true });
+  await openExpenseDetails();
   fireEvent.click(screen.getByRole("button", { name: "Excluir", exact: true }));
   expect(
     screen.getByRole("button", { name: "Confirmar exclusão" }).disabled,
@@ -650,6 +664,7 @@ it("conferente consulta status e confere sem editar ou controlar pagamentos", as
   window.RB_AUTH.me.mockResolvedValue({user:{id:43,login:"duda",permissions:{"conferencia-manutencao":true}}});
   render(<MaintenanceDemo/>);
   await screen.findByRole("article");
+  await openExpenseDetails();
   expect(screen.getByLabelText("Conferência").value).toBe("unchecked");
   expect(screen.getByRole("article").textContent).toContain("Pago");
   expect(screen.getByRole("article").textContent).toContain("Lançado");
@@ -724,6 +739,7 @@ it("controles autorizados ficam na própria despesa", async () => {
   await waitFor(() => expect(window.RB_API.updatePlantaoControl).toHaveBeenCalledWith(record.id, { version: 1, posted: true, erpDocuments: [{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7'}] }, false));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByRole('button', {name:'Editar vínculo ERP'})).toBeTruthy();
+  await openExpenseDetails();
   expect(screen.getAllByText('Documento financeiro: 123').length).toBeGreaterThan(0);
   fireEvent.change(screen.getByLabelText("Pagamento da despesa"), { target: { value: "true" } });
   expect(screen.queryByRole("article")).toBeNull();
@@ -735,6 +751,7 @@ it("controles autorizados ficam na própria despesa", async () => {
 it("registra reembolso recebido no detalhe da aba pagamentos", async () => {
   await ready();
   await submit();
+  await openExpenseDetails();
   expect(screen.getByRole('button', {name:'Salvar reembolso'})).toBeTruthy();
   const status = await screen.findByRole('radio', {name:'Reembolso recebido'});
   const record = JSON.parse(localStorage.getItem(KEY))[0];
@@ -755,6 +772,7 @@ it("permite tentar novamente quando o cadastro de formas de pagamento falha", as
   await ready();
   await submit();
   window.RB_API.listPlantaoPaymentMethods.mockRejectedValueOnce(new Error("indisponível"));
+  await openExpenseDetails();
   fireEvent.click(await screen.findByRole("button", {name:"Registrar pagamento — ABC1234"}));
   await screen.findByText("Não foi possível carregar as formas de pagamento.");
   expect(screen.getByRole("button", {name:"Salvar pagamento"}).disabled).toBe(true);
@@ -768,6 +786,7 @@ it("permite tentar novamente quando o cadastro de formas de pagamento falha", as
 it("registra a data no modal, mantém o formulário em falha e permite corrigir o pagamento", async () => {
   await ready();
   await submit();
+  await openExpenseDetails();
   fireEvent.click(await screen.findByRole("button", { name: "Registrar pagamento — ABC1234" }));
   fireEvent.change(screen.getByLabelText("Data do pagamento"), { target: { value: "2026-09-30" } });
   await waitFor(()=>expect(screen.getByRole('button',{name:/Forma de pagamento Selecione/}).disabled).toBe(false));
@@ -838,8 +857,9 @@ it("motorista registra abastecimento com km antes dos valores em sete etapas e a
   expect(record).toMatchObject({source:"motorista",service:"Abastecimento",liters:200.5,odometer:125430.7,amount:1200,supplier:"Posto Teste",arlaLiters:20.5,arlaAmount:80.5});
   expect(record).not.toHaveProperty("paid");
   fireEvent.click(screen.getByRole("button", {name:"Ver minhas despesas"}));
+  await openExpenseDetails();
   expect(screen.getByRole("article").textContent).toContain("200,5 L");
-  expect(screen.getByRole("article").textContent).toContain("200,5 L");
+  expect(screen.getByRole("article").textContent).toContain("20,5 L");
   expect((await screen.findByRole("article")).textContent).toContain("Colaborador");
   fireEvent.click(screen.getByRole("button", {name:"Editar",exact:true}));
   fireEvent.click(screen.getByRole("button", {name:"Próximo passo"}));
@@ -867,6 +887,9 @@ it('abre o reembolso diretamente na lista e permite filtrar despesas com reembol
 
 it('manutencao sem veiculo salva vazia, permite editar e filtra sem contar como placa',async()=>{
  await ready();
+ await details();
+ fireEvent.click(screen.getByRole('button',{name:'Outros',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'Voltar',exact:true}));
  fireEvent.click(screen.getByRole('checkbox',{name:/Despesa sem ve\u00edculo vinculado/}));
  expect(screen.queryByLabelText('Placa do ve\u00edculo')).toBeNull();
  fireEvent.change(screen.getByLabelText('Valor da despesa'),{target:{value:'200,00'}});
@@ -881,6 +904,7 @@ it('manutencao sem veiculo salva vazia, permite editar e filtra sem contar como 
  fireEvent.change(screen.getByLabelText('Ve\u00edculo'),{target:{value:'with'}});
  expect(screen.queryByRole('article')).toBeNull();
  fireEvent.change(screen.getByLabelText('Ve\u00edculo'),{target:{value:'without'}});
+  await openExpenseDetails();
  fireEvent.click(screen.getByRole('button',{name:'Editar',exact:true}));
  expect(screen.getByRole('checkbox',{name:/Despesa sem ve\u00edculo vinculado/}).checked).toBe(true);
  fireEvent.click(screen.getByRole('checkbox',{name:/Despesa sem ve\u00edculo vinculado/}));

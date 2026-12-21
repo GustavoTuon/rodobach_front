@@ -911,7 +911,7 @@ function MaintenanceForm({
                       <div className="mp-record-description">
                         <span className="mp-plate-badge">
                           <Icon name="truck" size={15} />
-                          {r.plate || 'Sem ve?culo'}
+                          {r.plate || 'Sem veículo'}
                         </span>
                         <h3>{r.service}</h3>
                         {manager && <span className="driver-source-tag">{r.authorProfile === "motorista" ? "Motorista" : r.authorProfile === "colaborador" ? "Colaborador" : "Perfil não registrado"}</span>}
@@ -926,7 +926,7 @@ function MaintenanceForm({
                     <section className="mp-detail-section"><h4>Pagamento</h4>
                     <div className="mp-payment-controls mp-financial-status" aria-label="Status financeiro">
                       <div className={`mp-payment-button ${r.paid ? "is-paid" : ""}`}><span><small>PAGAMENTO</small><strong>{r.paymentDate ? `Pago em ${displayDay(r.paymentDate)}` : r.paid ? "Pago · data não informada" : r.paid === false ? "Não pago" : "Não informado"}</strong></span>
-                        {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem ve?culo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
+                        {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem veículo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
                       </div>
                     </div>
                     {canReimburse && !user.readOnly && <ExpenseReimbursement key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
@@ -1035,7 +1035,7 @@ function MaintenanceForm({
                         aria-label="Confirmar exclusão"
                       >
                         <strong>
-                          Excluir {r.plate || 'Sem ve?culo'} · {money(r.amount)}?
+                          Excluir {r.plate || 'Sem veículo'} · {money(r.amount)}?
                         </strong>
                         <p>
                           O lançamento sairá da lista. O motivo e os dados serão
@@ -1158,7 +1158,7 @@ function MaintenanceForm({
         }} />}
       {reimbursementRecord && canReimburse && <MaintenanceDialog onClose={()=>setReimbursementRecord(null)} saving={saving} step="reimbursement"><div className="mp-form mp-payment-modal mp-reimbursement-modal">
         <header className="mp-reimbursement-header"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Lançar reembolso</h2>
-        <p>{reimbursementRecord.plate || 'Sem ve?culo'} · {money(reimbursementRecord.amount)}</p></header>
+        <p>{reimbursementRecord.plate || 'Sem veículo'} · {money(reimbursementRecord.amount)}</p></header>
         <ExpenseReimbursement onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
       </div></MaintenanceDialog>}
       {reportOpen && manager && <ExpenseReportDialog records={repaymentFilter?records.filter(r=>(r.repayment?.status||'none')===repaymentFilter):records} initialFilters={{dateFrom,dateTo,plate:"",trip:tripFilter,vehicle:vehicleFilter,paid:paidFilter,posted:postedFilter,reimbursement:effectiveReimbursementFilter,text:textSearch,searchMode,source:sourceFilter,status:filter}} Dialog={MaintenanceDialog} onClose={()=>setReportOpen(false)}/>}
@@ -1205,7 +1205,7 @@ function MaintenanceForm({
               <button className="mp-close" type="button" aria-label="Fechar pagamento" disabled={saving || photoBusy} onClick={() => setPaymentRecord(null)}>×</button>
             </header>
             <div className="mp-payment-entry-body">
-            <div className="mp-payment-summary"><span>{paymentRecord.plate || 'Sem ve?culo'} · {paymentRecord.service}</span><strong>{money(paymentRecord.amount)}</strong></div>
+            <div className="mp-payment-summary"><span>{paymentRecord.plate || 'Sem veículo'} · {paymentRecord.service}</span><strong>{money(paymentRecord.amount)}</strong></div>
             <section className="mp-payment-recipient" aria-label="Dados para pagamento">
               <h3>Dados para pagamento</h3>
               <dl>
