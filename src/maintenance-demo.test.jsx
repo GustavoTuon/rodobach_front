@@ -939,3 +939,20 @@ it('manutencao sem veiculo salva vazia, permite editar e filtra sem contar como 
  fireEvent.click(screen.getByRole('button',{name:'Continuar',exact:true}));
  expect(screen.getByRole('alert').textContent).toContain('placa cadastrada');
 });
+
+it('encerra carregamento em falha de consulta e recupera os indicadores ao tentar novamente',async()=>{
+ window.RB_API.listPlantao.mockRejectedValueOnce(new Error('Falha ao consultar despesas')).mockResolvedValueOnce({records:[]});
+ render(<MaintenanceDemo/>);
+ await screen.findByText('Falha ao consultar despesas');
+ expect(screen.queryByText('Carregando lançamentos…')).toBeNull();
+ expect(screen.queryAllByText('Carregando…')).toHaveLength(0);
+ const cards=within(screen.getByRole('region',{name:'Filtros das despesas'}));
+ expect(cards.getAllByText('Consulta indisponível')).toHaveLength(7);
+ expect(cards.getByRole('button',{name:'Todas',exact:true}).disabled).toBe(true);
+ expect(cards.queryByRole('status')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
+ await waitFor(()=>expect(cards.getByRole('button',{name:'Todas',exact:true}).disabled).toBe(false));
+ expect(screen.queryByText('Falha ao consultar despesas')).toBeNull();
+ expect(cards.queryAllByText('Consulta indisponível')).toHaveLength(0);
+ expect(cards.getByRole('status').textContent).toContain('0 despesas');
+});
