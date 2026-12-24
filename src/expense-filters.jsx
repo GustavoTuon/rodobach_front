@@ -23,7 +23,7 @@ export function matchesExpenseSearch(row,query,mode='contains') {
   if(/^[a-z0-9]+$/.test(plateTerm)&&matches(normalizeExpenseSearch(row.plate).replace(/[^a-z0-9]/g,''),plateTerm))return true;
   const fields=[...numbers,cte?.number,cte?.code,row.plate,row.repayment?.driver,row.supplier,row.document,row.erpDocument,
     ...(row.erpDocuments||[]).map(d=>d.number),refund?.customer,refund?.document,row.author,row.note,
-    row.tireFireNumber,trip?.number,row.service,cte?.customerName,row.customerName];
+    row.tireFireNumber,trip?.number,row.service,row.subtype,cte?.customerName,row.customerName];
   return fields.some(value=>matches(normalizeExpenseSearch(value)));
 }
 export const matchesExpenseFlag=(value,filter)=>!filter || (filter==='pending' ? value!==true : String(value ?? 'unknown')===filter);

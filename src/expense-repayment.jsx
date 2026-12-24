@@ -99,7 +99,7 @@ export default function ExpenseRepayment({record,onSave,onClose,busy}){
         </div>
         <div className="rp-reason">
           <label htmlFor="rp-note">Motivo</label>
-          <div>{['Pagamento a maior','Pagamento duplicado','Saldo de adiantamento'].map(text=>
+          <div>{['Valor pago acima do correto','Pagamento duplicado','Saldo de adiantamento'].map(text=>
             <button type="button" key={text} aria-pressed={text===reason} onClick={()=>setReason(text)}>{text}</button>)}</div>
           <textarea id="rp-note" name="reason" required minLength={5} maxLength={500} value={reason}
             onChange={e=>setReason(e.target.value)} placeholder="Ou descreva o motivo…"/>
