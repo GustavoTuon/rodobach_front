@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste local · Lançamento no ERP</title>
+<style>
+* {box-sizing:border-box}
+body {--surface:#fff;--text:#162538;--bg:#eef3fa;--accent:#306caa;--surface-2:#f3f6fa;--muted:#58687c;--border:#dfe5eb;font:14px Arial,sans-serif}
+button,input {font:inherit;cursor:pointer}
+main {text-align:center;padding:32px}
+main a {display:inline-block;padding:12px;color:#23538c}
+</style></head>
+<body>
+<main><h2>Simulação local do ERP</h2><p id="status">Nenhum dado é enviado ao servidor.</p>
+<a href="?parcial">Falta uma nota</a><a href="?exato">Total correto</a><a href="?excesso">Valor acima</a>
+</main>
+<div id="app" class="mp-app"></div>
+<script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MaintenanceDialog} from '/src/maintenance-demo.jsx';
+import ExpensePosting from '/src/expense-posting.jsx';
+if (import.meta.env.DEV) {
+  const supplier='Auto Posto São Domingos';
+  const record={plate:'RYP7D29',supplier,amount:3558.80};
+  const docs=[3480.24,78.56,3590.24].map((amount,i)=>({
+    number:String(1011+i),company:'2',series:'1',installment:'1',supplierCode:'3027',supplier,plate:record.plate,amount
+  }));
+  record.erpDocuments=location.search==='?excesso'?[docs[2]]:location.search==='?exato'?docs.slice(0,2):[docs[0]];
+  window.RB_API={searchPlantaoErpDocuments:async({q,series})=>({documents:docs.filter(d=>
+    (!series || series===d.series) && (d.number.includes(q)||supplier.toLowerCase().includes(q.toLowerCase())))})};
+  const root=createRoot(document.getElementById('app'));
+  const onClose=()=>root.unmount();
+  const onSave=async(_,field,posted)=>{
+    document.getElementById('status').textContent=posted?'Simulação concluída. ERP marcado como lançado.':'Simulação concluída. ERP em aberto.';
+    return true;
+  };
+  root.render(React.createElement(MaintenanceDialog,{onClose},React.createElement(ExpensePosting,{record,onSave,onClose})));
+}
+</script></body></html>

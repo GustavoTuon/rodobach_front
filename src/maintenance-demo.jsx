@@ -9,7 +9,7 @@ import ExpenseAmountCorrection from './expense-amount-correction.jsx';
 import ExpenseDetailStatus from './expense-detail-status.jsx';
 import ExpenseTirePicker from './expense-tire-picker.jsx';
 import ExpenseDetailFacts from './expense-detail-facts.jsx';
-import ExpenseReportDialog from './expense-report-dialog.jsx';
+import ReimbursementReview from './reimbursement-review.jsx';
 import ExpenseReimbursementChoice from "./expense-reimbursement-choice.jsx";
 import ExpenseReimbursement from './expense-reimbursement.jsx';
 import {reimbursementOf,reimbursementDisplay,reimbursementLabels,matchesReimbursement} from './expense-report.js';
@@ -19,6 +19,7 @@ import ExpenseWhatsappSummary from "./expense-whatsapp-summary.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import "./maintenance-demo.css";
 import ExpenseHistory, { ExpenseSummary, isExpenseChecked } from "./expense-history.jsx";
+import ExpenseSubtype, {expenseTitle} from "./expense-subtype.jsx";
 import DriverExpenseWizard, {prepareReceipt} from "./driver-expense-wizard.jsx";
 import ExpensePhotoAssist from "./expense-photo-assist.jsx";
 import PaymentMethodPicker from './payment-method-picker.jsx';
@@ -417,7 +418,7 @@ function MaintenanceForm({
   const [undoReviewRecord,setUndoReviewRecord] = useState(null);
   const [postingRecord,setPostingRecord] = useState(null);
   const [correctionRecord,setCorrectionRecord] = useState(null);
-  const [reportOpen,setReportOpen] = useState(false);
+  const [reimbursementReviewOpen,setReimbursementReviewOpen] = useState(false);
   const [reimbursementFilter,setReimbursementFilter] = useState("");
   const effectiveReimbursementFilter=reimbursementFilter;
   const [paidFilter, setPaidFilter] = useState("");
@@ -462,11 +463,12 @@ function MaintenanceForm({
   const [savedMaintenance,setSavedMaintenance] = useState(null);
   const author = user.nome || user.login;
   const [service, setService] = useState(maintenanceDraft?.service || "Borracharia");
+  const [subtype,setSubtype] = useState(maintenanceDraft?.subtype || "");
   const [note, setNote] = useState(maintenanceDraft?.note || "");
   const [reimbursementExpected,setReimbursementExpected] = useState(maintenanceDraft?.reimbursementExpected ?? false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const draftWarning = useExpenseDraft(user,"maintenance",editing,{withoutVehicle,reimbursementExpected,expenseDate,document,plate,amount,service,note,supplier,receiptReason,documentType,tireFireNumber,tire,expenseTrip,paymentDetails,photos:maintenancePhotos},wizardOpen && !completed);
+  const draftWarning = useExpenseDraft(user,"maintenance",editing,{withoutVehicle,reimbursementExpected,expenseDate,document,plate,amount,service,subtype,note,supplier,receiptReason,documentType,tireFireNumber,tire,expenseTrip,paymentDetails,photos:maintenancePhotos},wizardOpen && !completed);
   useEffect(() => {
     let active = true;
     setFleetLoading(true);
@@ -506,8 +508,6 @@ function MaintenanceForm({
     let active = true;
     setRecordsLoading(true);
     setRecordsError("");
-    setReimbursementWarning("");
-    setRecords([]);
     window.RB_API.listPlantao(false)
       .then((data) => {
         if (active) {setRecords(data.records);setReimbursementWarning(data.reimbursementWarning || "");setReimbursementCheckedAt(data.reimbursementCheckedAt || null);}
@@ -583,6 +583,7 @@ function MaintenanceForm({
     setPlate("");
     setWithoutVehicle(false);
     setService("Borracharia");
+    setSubtype("");
   }
   function editRecord(r) {
     if (saving || user.readOnly || isExpenseChecked(r) || r.paid) return;
@@ -600,6 +601,7 @@ function MaintenanceForm({
     setPlate(draft?.plate ?? r.plate);
     setAmount(draft?.amount ?? r.amount.toFixed(2).replace(".", ","));
     setService(draft?.service ?? r.service);
+    setSubtype(draft?.subtype ?? r.subtype ?? "");
     setNote(draft?.note ?? r.note ?? "");
     setSupplier(draft?.supplier ?? {
       nome: r.supplier || "",
@@ -787,6 +789,7 @@ function MaintenanceForm({
       }
     }
     if (step === 1) {
+      if (service === "Outros" && !subtype && !note.trim()) {setError("Descreva a despesa para a conferência.");return;}
       if (!supplier.nome.trim()) {setError("Informe o fornecedor, mesmo que não esteja cadastrado.");return;}
       if (!documentType) {setError("Selecione o tipo de documento fiscal ou informe que não há documento.");return;}
       if (documentType === 'nf_servico' && !document.trim()) {setError("Informe o número da nota fiscal de serviço.");return;}
@@ -852,6 +855,7 @@ function MaintenanceForm({
         withoutVehicle,
         amount: value,
         service,
+        subtype,
         note: note.trim(),
         supplier: supplier.nome.trim(),
         paymentDetails:paymentDetails ? {holderName:paymentDetails.holderName.trim(),pixKey:paymentDetails.pixKey.trim()} : null,
@@ -879,6 +883,7 @@ function MaintenanceForm({
       setPlate("");
       setWithoutVehicle(false);
       setService("Borracharia");
+      setSubtype("");
       setEditing(null);
       setDocument("");
       setExpenseDate(today());
@@ -913,7 +918,7 @@ function MaintenanceForm({
                           <Icon name="truck" size={15} />
                           {r.plate || 'Sem veículo'}
                         </span>
-                        <h3>{r.service}</h3>
+                        <h3>{expenseTitle(r)}</h3>
                         {manager && <span className="driver-source-tag">{r.authorProfile === "motorista" ? "Motorista" : r.authorProfile === "colaborador" ? "Colaborador" : "Perfil não registrado"}</span>}
                         {r.supplier && (
                           <p className="mp-record-supplier">{supplierLabel(r)}</p>
@@ -1142,8 +1147,11 @@ function MaintenanceForm({
         onRetryFleet={() => setFleetAttempt(n => n + 1)} manager={false} Dialog={MaintenanceDialog} FleetSelect={FleetSelect} sanitizeAmount={sanitizeAmount}
         onMaintenance={receipt => {
           if (receipt) {
+            setService(receipt.subtype || "Outros");setSubtype("");
+            setWithoutVehicle(false);
+            if(receipt.note !== undefined)setNote(receipt.note);
             setMaintenancePhotos(current=>({...current,...receipt.photos}));
-            setExpenseDate(receipt.date);
+            if(receipt.date)setExpenseDate(receipt.date);
             if(receipt.amount) setAmount(receipt.amount);
             if(receipt.supplier) setSupplier({nome:receipt.supplier});
             if(receipt.documentNumber) setDocument(receipt.documentNumber);
@@ -1161,7 +1169,7 @@ function MaintenanceForm({
         <p>{reimbursementRecord.plate || 'Sem veículo'} · {money(reimbursementRecord.amount)}</p></header>
         <ExpenseReimbursement onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
       </div></MaintenanceDialog>}
-      {reportOpen && manager && <ExpenseReportDialog records={repaymentFilter?records.filter(r=>(r.repayment?.status||'none')===repaymentFilter):records} initialFilters={{dateFrom,dateTo,plate:"",trip:tripFilter,vehicle:vehicleFilter,paid:paidFilter,posted:postedFilter,reimbursement:effectiveReimbursementFilter,text:textSearch,searchMode,source:sourceFilter,status:filter}} Dialog={MaintenanceDialog} onClose={()=>setReportOpen(false)}/>}
+      {reimbursementReviewOpen && manager && <ReimbursementReview records={records} checkedAt={reimbursementCheckedAt} warning={reimbursementWarning} loading={recordsLoading} error={recordsError} onRefresh={()=>setRecordsAttempt(n=>n+1)} Dialog={MaintenanceDialog} onClose={()=>setReimbursementReviewOpen(false)}/>}
       {receiptView && <MaintenanceDialog onClose={() => setReceiptView(null)} saving={false} step="receipt">
         <div className="mp-form mp-payment-modal"><div className="mp-section-title"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Comprovante da despesa</h2><button className="mp-close" onClick={() => setReceiptView(null)} aria-label="Fechar comprovante">×</button></div>
           {receiptView.loading ? <p role="status">Carregando foto…</p> : receiptView.error ? <p role="alert">{receiptView.error}</p> : <div>{Object.entries(receiptView.photos || {invoice:receiptView.receipt}).filter(([,photo])=>photo).map(([kind,photo])=><figure key={kind}><figcaption>{{odometer:"Painel / hodômetro",pump:"Bomba de combustível",invoice:"Nota / comprovante"}[kind]}</figcaption><img className="driver-receipt" src={photo} alt={kind === "invoice" ? "Foto do comprovante da despesa" : `Foto de ${kind === "pump" ? "bomba" : "painel"}`} /></figure>)}</div>}
@@ -1455,13 +1463,14 @@ function MaintenanceForm({
                                 key={item}
                                 aria-pressed={service === item}
                                 className={service === item ? "selected" : ""}
-                                onClick={() => {setService(item);if(item !== "Outros")setWithoutVehicle(false);if(item !== service){setTire(null);setTireFireNumber('');}}}
+                                onClick={() => {setService(item);if(item !== "Outros")setWithoutVehicle(false);if(item !== service){setSubtype("");setTire(null);setTireFireNumber('');}}}
                               >
                                 {item}
                               </button>
                             ))}
                           </div>
                         </fieldset>
+                        {step===1 && <ExpenseSubtype service={service} value={subtype} onChange={setSubtype} disabled={saving || photoBusy}/>}
                         {step===1 && !withoutVehicle && service==='Borracharia' && <ExpenseTirePicker key={`tire:${plate}`}  plate={plate} value={tire?.plate === plate ? tire : null} number={tireFireNumber} onChange={(selected,number)=>{setTire(selected);setTireFireNumber(number);}} disabled={saving || photoBusy}/>}
                         <SupplierSelect
                           value={supplier}
@@ -1476,8 +1485,7 @@ function MaintenanceForm({
                           onLoadSaved={async()=>editing ? (await window.RB_API.receiptPlantao(editing.id,false)).photos : {}} onBusy={setPhotoBusy} values={{supplier:supplier.nome,documentNumber:document}} />
                         {!(maintenancePhotos.invoice !== undefined ? maintenancePhotos.invoice : editing?.photoKinds?.invoice) && <label>Justificativa sem nota<textarea value={receiptReason} onChange={e=>setReceiptReason(e.target.value)} minLength={10} maxLength={300} placeholder="Explique por que não há nota ou comprovante." /></label>}
                         <label>
-                          Uma observação{" "}
-                          <span className="mp-optional">(opcional)</span>
+                          {service === "Outros" && !subtype ? "Descrição da despesa" : <>Uma observação <span className="mp-optional">(opcional)</span></>}
                           <textarea
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
@@ -1494,7 +1502,7 @@ function MaintenanceForm({
                           </p>
                           <div className="mp-review-total">
                             <span>
-                              {plate || 'Sem veículo'} · {service}
+                              {plate || 'Sem veículo'} · {expenseTitle({service,subtype,note})}
                             </span>
                             <strong>
                               {money(
@@ -1603,7 +1611,7 @@ function MaintenanceForm({
 
             </div>
             <div className="mp-history-label">
-              {manager && <button type="button" className="mp-cancel-edit" disabled={recordsLoading || Boolean(recordsError)} onClick={()=>setReportOpen(true)}>Baixar relatório CSV</button>}
+              {manager && <button type="button" className="mp-cancel-edit" disabled={recordsLoading || Boolean(recordsError)} onClick={()=>setReimbursementReviewOpen(true)}>Relatório de despesas</button>}
               <button
                 className="mp-cancel-edit"
                 disabled={saving || recordsLoading}

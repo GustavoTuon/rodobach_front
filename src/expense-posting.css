@@ -22,8 +22,21 @@
 .mp-posting-selected-item small { color: var(--muted); line-height: 1.5; }
 .mp-posting-selected-item button { flex-shrink: 0; }
 .mp-posting-total { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--surface-2); line-height: 1.5; }
+.mp-posting-modal .mp-posting-summary { margin-bottom: 16px; }
+.mp-posting-modal .mp-posting-search { margin: 0 0 16px; }
+.mp-posting-modal .mp-posting-selected { margin: 0 0 14px; }
+.mp-posting-selected-item > div { flex: 1; }
+.mp-posting-selected-item > strong { white-space: nowrap; }
+.mp-posting-selected-item button { border: none; border-radius: 8px; background: var(--surface-2); color: var(--muted); padding: 9px; }
+.mp-posting-selected-item button:hover { color: #b33f32; }
+.mp-posting-total > div { display: flex; justify-content: space-between; gap: 8px; }
+.mp-posting-total > span { font-size: 13px; color: var(--muted); }
+.mp-posting-total .mp-posting-notice { border-left: 3px solid #d58a12; padding: 10px 12px; background: color-mix(in srgb,#efa923 14%,var(--surface)); color: var(--text); border-radius: 6px; }
+.mp-posting-modal .mp-cancel-edit { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0 16px; min-height: 44px; }
+.mp-posting-modal .mp-submit { justify-content: center; }
 @media (max-width: 540px) {
-  .mp-posting-search { grid-template-columns: 1fr; }
+  .mp-posting-selected-item { flex-wrap: wrap; }
+  .mp-posting-selected-item > div { flex-basis: 100%; }
   .mp-posting-summary { align-items: flex-start; flex-wrap: wrap; }
   .mp-posting-modal .mp-payment-modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 }
@@ -34,7 +47,7 @@
   padding: 0;
   overflow: hidden;
 }
-.mp-posting-modal > .mp-section-title {
+.mp-form.mp-posting-modal > .mp-section-title {
   flex: 0 0 auto;
   margin: 0;
   padding: 24px 28px 16px;
@@ -55,7 +68,7 @@
 }
 @media (max-width: 760px) {
   .mp-dialog .mp-form.mp-posting-modal { max-height: 100dvh; height: 100%; }
-  .mp-posting-modal > .mp-section-title { padding: 20px 18px 12px; }
+  .mp-form.mp-posting-modal > .mp-section-title { padding: 20px 18px 12px; }
   .mp-posting-body { padding: 8px 18px 20px; }
   .mp-dialog .mp-posting-modal > .mp-payment-modal-actions { padding: 12px 18px max(12px, env(safe-area-inset-bottom)); }
 }

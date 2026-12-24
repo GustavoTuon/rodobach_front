@@ -1236,7 +1236,6 @@ const CargasViagensV2 = ({ user, cteRequest }) => {
     {modal?.type === "viagem" && <Cv2ViagemForm initial={modal.item} initialCargaId={modal.initialCargaId} cargas={modal.cargas || []} onClose={() => setModal(null)} onCreateCarga={(viagem) => setModal({ type: "cargaViagem", viagem })} onSaved={(item) => { setModal(modal.item ? null : { type: "tripDone", item }); load(true); }} />}
     {modal?.type === "cargaViagem" && <Cv2CargaForm user={user} onClose={() => setModal({ type: "details", item: modal.viagem })} onSaved={(carga) => saveCargaInViagem(modal.viagem, carga).catch((err) => { setError(cv2Error(err)); setModal(null); })} />}
     {modal?.type === "cte" && <Cv2CteModal carga={modal.item} onClose={() => setModal(modal.viagem ? { type: "details", item: modal.viagem } : null)} onSaved={async (carga) => {
-      setStatus(""); setFinancialStatus(""); setPage(1);
       const viagemId = modal.viagem?.id || carga.viagemId;
       if (viagemId) {
         try { setModal({ type: "details", item: await window.RB_API.getViagemV2(viagemId) }); }

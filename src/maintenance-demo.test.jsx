@@ -12,6 +12,32 @@ import {
 } from "@testing-library/react";
 import MaintenanceDemo, { sanitizeAmount } from "./maintenance-demo.jsx";
 const KEY = "rodobach-maintenance-demo-v2";
+it('atualiza reembolsos dentro do relatório mantendo busca, autor e seleção',async()=>{
+ const row={id:'review-refresh',version:1,plate:'ABC1234',amount:100,service:'Outros',note:'ICMS',supplier:'Fornecedor',author:'Fernando',authorId:99,expenseDate:'2026-01-01',date:'2026-01-01T12:00:00Z',reimbursement:{status:'a_cobrar',customer:'Cliente'}};
+ let finishRefresh;
+ window.RB_API.listPlantao.mockResolvedValueOnce({records:[row]}).mockImplementationOnce(()=>new Promise(resolve=>{finishRefresh=resolve;}));
+ render(<MaintenanceDemo/>);
+ const open=await screen.findByRole('button',{name:'Relatório de despesas'});
+ await waitFor(()=>expect(open.disabled).toBe(false));fireEvent.click(open);
+ const dialog=within(screen.getByRole('dialog'));
+ expect(dialog.getByLabelText('Período').value).toBe('all');
+ fireEvent.change(dialog.getByLabelText('Lançado por'),{target:{value:'id:99'}});
+ fireEvent.change(dialog.getByRole('searchbox'),{target:{value:'ICMS'}});
+ fireEvent.click(dialog.getByRole('checkbox',{name:'Incluir despesa review-refresh'}));
+ fireEvent.click(dialog.getByRole('button',{name:'Atualizar dados'}));
+ await waitFor(()=>expect(window.RB_API.listPlantao).toHaveBeenCalledTimes(2));
+ expect(dialog.getByRole('checkbox',{name:'Incluir despesa review-refresh'}).checked).toBe(false);
+ await act(async()=>finishRefresh({records:[{...row,amount:120}],reimbursementCheckedAt:'2026-12-23T20:00:00Z'}));
+ expect(dialog.getByLabelText('Lançado por').value).toBe('id:99');
+ expect(dialog.getByRole('searchbox').value).toBe('ICMS');
+ expect(dialog.getByRole('checkbox',{name:'Incluir despesa review-refresh'}).checked).toBe(false);
+ expect(dialog.getByText(/120,00/)).toBeTruthy();
+ window.RB_API.listPlantao.mockRejectedValueOnce(new Error('Falha de rede'));
+ fireEvent.click(dialog.getByRole('button',{name:'Atualizar dados'}));
+ await waitFor(()=>expect(dialog.getByRole('alert').textContent).toContain('Falha de rede'));
+ expect(dialog.getByRole('checkbox',{name:'Incluir despesa review-refresh'})).toBeTruthy();
+ expect(dialog.getByRole('button',{name:'Planilha'}).disabled).toBe(true);
+});
 it('indicadores de reembolso filtram na mesma lista sem navegar ou alterar pagamentos',async()=>{
  const rows=['a_cobrar','cobrado','recebido','nao_aplicavel'].map((status,i)=>({id:`re-${i}`,version:1,plate:'ABC1234',amount:100,service:'Mecânica',supplier:'Oficina',date:'2026-11-24T12:00:00Z',expenseDate:'2026-11-24',paid:true,checked:true,reimbursement:{status,customer:'Cliente teste',document:'DOC-1',receivedDate:status==='recebido'?'2026-11-23':null,note:''}}));
  window.RB_API.listPlantao.mockResolvedValue({records:rows});
@@ -680,7 +706,7 @@ it("conferente consulta status e confere sem editar ou controlar pagamentos", as
   fireEvent.click(screen.getByRole('button',{name:'Buscar documentos'}));
   fireEvent.click(await screen.findByRole('button',{name:/Documento 123/}));
   fireEvent.click(screen.getByRole('button',{name:'Salvar e conferir'}));
-  await waitFor(()=>expect(window.RB_API.checkPlantao).toHaveBeenCalledWith("test",1,{posted:true,erpDocuments:[{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7'}]}));
+  await waitFor(()=>expect(window.RB_API.checkPlantao).toHaveBeenCalledWith("test",1,{posted:false,erpDocuments:[{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7'}]}));
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
   fireEvent.change(screen.getByLabelText('Conferência'),{target:{value:'checked'}});
   fireEvent.click(screen.getByRole('button',{name:'Desfazer conferência'}));
@@ -733,10 +759,10 @@ it("controles autorizados ficam na própria despesa", async () => {
   window.RB_API.searchPlantaoErpDocuments=vi.fn().mockResolvedValue({documents:[{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7',plate:'ABC1234',amount:100}]});
   fireEvent.click(screen.getByRole('button',{name:'Buscar documentos'}));
   fireEvent.click(await screen.findByRole('button',{name:/Documento 123/}));
-  expect(within(dialog).getByLabelText('Lançamento confirmado no ERP').checked).toBe(true);
+  expect(within(dialog).getByLabelText('Lançamento concluído no ERP').checked).toBe(false);
   expect(window.RB_API.updatePlantaoControl).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', {name:'Salvar lançamento'}));
-  await waitFor(() => expect(window.RB_API.updatePlantaoControl).toHaveBeenCalledWith(record.id, { version: 1, posted: true, erpDocuments: [{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7'}] }, false));
+  await waitFor(() => expect(window.RB_API.updatePlantaoControl).toHaveBeenCalledWith(record.id, { version: 1, posted: false, erpDocuments: [{number:'123',company:'1',series:'A',installment:'1',supplierCode:'7'}] }, false));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByRole('button', {name:'Editar vínculo ERP'})).toBeTruthy();
   await openExpenseDetails();
@@ -896,6 +922,7 @@ it('manutencao sem veiculo salva vazia, permite editar e filtra sem contar como 
  fireEvent.click(screen.getByRole('button',{name:'Continuar',exact:true}));
  expect(screen.queryByRole('button',{name:/Selecionar viagem/})).toBeNull();
  expect(screen.queryByText(/Pneus vinculados/)).toBeNull();
+ fireEvent.change(screen.getByLabelText('Descrição da despesa'),{target:{value:'Material de escritório'}});
  await finish();
  expect(window.RB_API.createPlantao).toHaveBeenCalledWith(expect.objectContaining({plate:'',withoutVehicle:true,trip:null,tire:null,tireFireNumber:''}));
  fireEvent.change(screen.getByLabelText('Ve\u00edculo'),{target:{value:'without'}});

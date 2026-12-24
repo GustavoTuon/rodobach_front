@@ -1,3 +1,4 @@
+import ExpenseSubtype, {expenseTitle} from './expense-subtype.jsx';
 import {submit as submitPortal} from './portal-sync.js';
 import ExpenseWithoutVehicle from './expense-without-vehicle.jsx';
 import {useExpenseDuplicateWarning} from "./expense-duplicate-warning.jsx";
@@ -63,6 +64,7 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
   const [paymentDetails,setPaymentDetails] = useState(draft?.paymentDetails ?? record?.paymentDetails ?? null);
   const [supplierSelection,setSupplierSelection] = useState(draft?.supplierSelection ?? {codigo:record?.supplierCode,empresa:record?.supplierCompany});
   const [category, setCategory] = useState(portal?.category ?? draft?.category ?? (record?.service || ""));
+  const [subtype,setSubtype] = useState(draft?.subtype ?? record?.subtype ?? "");
   const [documentType,setDocumentType]=useState(draft?.documentType ?? record?.documentType ?? '');
   const [tireFireNumber,setTireFireNumber]=useState(draft?.tireFireNumber ?? record?.tireFireNumber ?? '');
   const [expenseTrip,setExpenseTrip]=useState(draft?.expenseTrip ?? (record?.trip ? {trip:record.trip} : null));
@@ -142,7 +144,7 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
   const [error, setError] = useState("");
   const busy = useRef(false);
   const duplicateNotice=useExpenseDuplicateWarning();
-  const draftWarning = useExpenseDraft(user,draftKind,record,{requestId,withoutVehicle,reimbursementExpected,category,plate,date,expenseTime,amount,liters,supplier,location,note,documentNumber,photos,fuelType,customerName,fuelAmount,hasArla,arlaLiters,arlaAmount,receiptReason,unloading,documentType,tireFireNumber,expenseTrip,paymentDetails,supplierSelection},!portal?.preview && !done && Boolean(category || photos.invoice));
+  const draftWarning = useExpenseDraft(user,draftKind,record,{requestId,withoutVehicle,reimbursementExpected,category,subtype,plate,date,expenseTime,amount,liters,supplier,location,note,documentNumber,photos,fuelType,customerName,fuelAmount,hasArla,arlaLiters,arlaAmount,receiptReason,unloading,documentType,tireFireNumber,expenseTrip,paymentDetails,supplierSelection},!portal?.preview && !done && Boolean(category || photos.invoice));
   const knownPhotos=record?.photoKinds || {invoice:record?.hasReceipt};
   const hasPhoto=["odometer","pump","invoice"].some(kind=>photos[kind] !== undefined ? Boolean(photos[kind]) : knownPhotos[kind]);
   const applySuggestion=(field,value)=>{
@@ -180,7 +182,7 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
     if (step >= 4 && !supplier.trim()) return "Informe o fornecedor, mesmo que não esteja cadastrado.";
     if (step >= 5 && !documentType) return "Selecione o tipo de documento fiscal ou informe que não há documento.";
     if (step >= 5 && documentType==='nf_servico' && !documentNumber.trim()) return "Informe o número da nota fiscal de serviço.";
-    if (step >= 5 && ["Outros","Descarga"].includes(category) && !note.trim()) return "Descreva a despesa para a conferência.";
+    if (step >= 5 && (category === "Descarga" || (["Outros","Manutenção"].includes(category) && !subtype)) && !note.trim()) return "Descreva a despesa para a conferência.";
     const hasInvoice=photos.invoice !== undefined ? Boolean(photos.invoice) : Boolean(knownPhotos.invoice);
     if (step>=5 && !hasInvoice && receiptReason.trim().length<10) return "Anexe a nota ou justifique a ausência com pelo menos 10 caracteres.";
   }
@@ -188,12 +190,12 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
     event.preventDefault();
     if (busy.current || photoLoading || user.readOnly) return;
     const invalid = validate(); setError(invalid || ""); if (invalid) { if (step === 0 && fuel && !expenseTime) setShowTimeCorrection(true); return; }
-    if (step === 0 && category === "Manutenção" && !record && onMaintenance) { onMaintenance(photos.invoice ? {photos,date,amount,supplier,documentNumber,plate} : null); return; }
+    if (step === 0 && category === "Manutenção" && !record && onMaintenance) { onMaintenance({...(photos.invoice ? {photos,date,amount,supplier,documentNumber,plate} : {}),subtype,note}); return; }
     if (step < lastStep) { setStep(stepIndexes[stepNumber]); return; }
     if (portal?.preview) { setError("Prévia do administrador. O envio está desativado."); return; }
     busy.current = true; setSaving(true);
     try {
-      const body = { ...(requestId ? {requestId} : {}), ...(portal?.tripId ? {portalTripId:portal.tripId} : {}), ...(!record && category!=="Descarga" ? {reimbursementExpected} : {}), source: record?.source || "motorista", service: category, plate:withoutVehicle ? "" : plate, withoutVehicle, expenseDate: date, expenseTime:expenseTime || null, receiptReason, documentType,tireFireNumber:!withoutVehicle && category==='Manutenção' ? tireFireNumber.trim() : '',trip:!withoutVehicle && category!=='Descarga' && expenseTrip?.trip ? {company:expenseTrip.trip.company,number:expenseTrip.trip.number} : null, amount: number(amount),
+      const body = { ...(requestId ? {requestId} : {}), ...(portal?.tripId ? {portalTripId:portal.tripId} : {}), ...(!record && category!=="Descarga" ? {reimbursementExpected} : {}), source: record?.source || "motorista", service: category, subtype, plate:withoutVehicle ? "" : plate, withoutVehicle, expenseDate: date, expenseTime:expenseTime || null, receiptReason, documentType,tireFireNumber:!withoutVehicle && category==='Manutenção' ? tireFireNumber.trim() : '',trip:!withoutVehicle && category!=='Descarga' && expenseTrip?.trip ? {company:expenseTrip.trip.company,number:expenseTrip.trip.number} : null, amount: number(amount),
         ...(category==='Descarga' ? {unloading:{trip:{company:unloading.trip.company,number:unloading.trip.number},cte:{company:unloading.cte.company,series:unloading.cte.series,code:unloading.cte.code},reimbursement:unloading.reimbursement}} : {}),
         liters: fuel ? number(liters) : null, odometer: withoutVehicle || odometer === "" ? null : number(odometer), supplier: supplier.trim(), supplierCode:supplierSelection.codigo ?? null,supplierCompany:supplierSelection.empresa ?? null,
         paymentDetails:paymentDetails ? {holderName:paymentDetails.holderName.trim(),pixKey:paymentDetails.pixKey.trim()} : null,
@@ -238,13 +240,15 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
               values={{amount,fuelAmount,liters,date:dateConfirmed ? date : "",expenseTime,supplier,location,documentNumber,fuelType,customerName}} />
           </details>
           {!portal && <><p className="mp-field-help">Você também pode preencher manualmente. Escolha o tipo de despesa para continuar.</p>
-          <div className="driver-categories">{categories.filter(([name])=>user.expenseProfile!=="motorista" || ["Manutenção","Abastecimento"].includes(name)).map(([name, icon, description]) => <button type="button" key={name} aria-pressed={category === name} className={category === name ? "selected" : ""} disabled={photoLoading} onClick={() => {setCategory(name);if(name !== "Outros"){setWithoutVehicle(false);}setError("");}}><span aria-hidden="true">{icon}</span><span><strong>{name}</strong><small>{description}</small></span><b aria-hidden="true">{category === name ? "✓" : "→"}</b></button>)}</div></>}
+          <div className="driver-categories">{categories.filter(([name])=>user.expenseProfile!=="motorista" || ["Manutenção","Abastecimento"].includes(name)).map(([name, icon, description]) => <button type="button" key={name} aria-pressed={category === name} className={category === name ? "selected" : ""} disabled={photoLoading} onClick={() => {if(name !== category)setSubtype(name === "Manutenção" ? "Borracharia" : "");setCategory(name);if(name !== "Outros"){setWithoutVehicle(false);}setError("");}}><span aria-hidden="true">{icon}</span><span><strong>{name}</strong><small>{description}</small></span><b aria-hidden="true">{category === name ? "✓" : "→"}</b></button>)}</div></>}
           {fuel && <details className="driver-step-photos driver-time-correction" open={showTimeCorrection} onToggle={e=>setShowTimeCorrection(e.currentTarget.open)}>
             <summary>Ajustar horário da nota</summary>
             <p className="mp-field-help">Use apenas se a leitura não encontrou o horário ou se precisar corrigi-lo. Ele permite consultar o KM do abastecimento.</p>
             <label>Horário da nota<input type="time" step="1" value={expenseTime} onChange={e=>setExpenseTime(e.target.value)} /></label>
           </details>}
         </>}
+        {step === 0 && <ExpenseSubtype service={category} value={subtype} onChange={setSubtype} disabled={photoLoading || saving}/>}
+        {step === 0 && ["Outros","Manutenção"].includes(category) && !subtype && <label>Descrição resumida<textarea value={note} onChange={event=>setNote(event.target.value)} maxLength={300} rows={2} placeholder="Ex.: lavagem do veículo"/></label>}
         {step === 1 && <>{user.expenseProfile !== "motorista" && category === "Outros" && <ExpenseWithoutVehicle value={withoutVehicle} disabled={saving} onChange={value=>{setWithoutVehicle(value);changePlate("");setUnloading(null);setExpenseTrip(null);setOdometer("");setTireFireNumber("");}}/>}
           {!withoutVehicle && <FleetSelect fleet={fleet} value={plate} onChange={changePlate} loading={fleetLoading} disabled={user.expenseProfile === "motorista" || fleetLoading || Boolean(fleetError)} />}
           {!withoutVehicle && fleetError && <p role="alert">{fleetError} <button type="button" onClick={onRetryFleet}>Tentar carregar frota</button></p>}
@@ -298,9 +302,9 @@ export default function DriverExpenseWizard({ portal, record, user, fleet, fleet
           {!(photos.invoice !== undefined ? photos.invoice : knownPhotos.invoice) && <label>Justificativa sem nota<textarea value={receiptReason} minLength={10} maxLength={300} onChange={e=>setReceiptReason(e.target.value)} placeholder="Explique por que não há nota ou comprovante." /></label>}
           <ExpenseDocumentFields type={documentType} onTypeChange={setDocumentType} number={documentNumber} onNumberChange={setDocumentNumber}/>
           {!withoutVehicle && category==='Manutenção' && <label>Número de fogo do pneu — opcional<input maxLength={80} value={tireFireNumber} onChange={e=>setTireFireNumber(e.target.value)} /></label>}
-          <label>{category === "Descarga" ? "Descreva os custos da descarga" : category === "Outros" ? "Descreva a despesa" : "O que foi feito? — opcional"}<textarea maxLength={300} rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder={category==='Descarga' ? 'Ex.: chapa, movimentação de carga e outros serviços.' : "Conte o que aconteceu para ajudar a conferência."} /></label></>}
+          <label>{category === "Descarga" ? "Descreva os custos da descarga" : category === "Outros" ? (subtype ? "Complemento da despesa — opcional" : "Descreva a despesa") : "O que foi feito? — opcional"}<textarea maxLength={300} rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder={category==='Descarga' ? 'Ex.: chapa, movimentação de carga e outros serviços.' : "Conte o que aconteceu para ajudar a conferência."} /></label></>}
         {step === lastStep && !record && category!=="Descarga" && <p>Reembolso pelo cliente: {reimbursementExpected ? "Sim" : "Não"}</p>}
-        {step === lastStep && <section className="mp-review"><div className="mp-review-total"><span>{category} · {plate || 'Sem veículo'}</span><strong>{currency(number(amount))}</strong></div><dl>
+        {step === lastStep && <section className="mp-review"><div className="mp-review-total"><span>{expenseTitle({service:category,subtype,note})} · {plate || 'Sem veículo'}</span><strong>{currency(number(amount))}</strong></div><dl>
           {category==='Descarga' && [["Viagem do ERP",`${unloading.trip.number} · Empresa ${unloading.trip.company}`],["Documento",cteLabel(unloading.cte)],["Itinerário",documentItinerary(unloading.cte)],["Cliente do documento",unloading.cte.customerName],["Reembolso da descarga",unloading.reimbursement ? 'Sim' : 'Não']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           {[["Tipo de documento",documentTypes[documentType] || "Não informado"],["Número de fogo",tireFireNumber || "—"],[fuel ? "Viagem do abastecimento" : "Viagem opcional",category!=="Descarga" ? expenseTrip?.trip?.number || "Sem vínculo" : "—"],["Data", date.split("-").reverse().join("/")], ["Horário da nota", expenseTime || "Não informado"], ["Justificativa sem nota", receiptReason || "—"], ["Combustível", fuelType || "Não informado"], ["Fornecedor", supplierLabel({...supplierSelection,nome:supplier})], ["Local", location || "Não informado"], ...(fuel ? [["Litros", liters], ["Valor do combustível",fuelAmount ? currency(number(fuelAmount)) : "Não informado"]] : []), ...(fuel && hasArla ? [["Litros de ARLA",arlaLiters],["Valor do ARLA",currency(number(arlaAmount))]] : []), ["Hodômetro", odometer ? `${odometer} km` : "Não informado"], ["Comprovante", documentNumber || "Não informado"], ["Foto", hasPhoto ? "Anexada" : "Sem foto"], ["Observação", note || "Sem observação"]].filter(([label]) => (label !== "Combustível" || fuel) && (label !== "Hodômetro" || fuel || odometer) && (label !== "Horário da nota" || fuel || expenseTime)).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl></section>}

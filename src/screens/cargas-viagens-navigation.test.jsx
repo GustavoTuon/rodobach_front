@@ -1,8 +1,37 @@
 // @vitest-environment jsdom
 import React from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 afterEach(()=>{cleanup();localStorage.clear();vi.restoreAllMocks();});
+it.each(['cargas','viagens'])('salvar CT-e em %s preserva filtro, busca e página ao fechar a viagem',async tab=>{
+ window.React=React;window.Icon=()=>null;
+ const carga={id:1,codigo:'C-1',status:'aguardando_cte',viagemId:7,documentos:[{tipo:'CT-e',numero:'123',empresa:'1',serie:'1'}],paradas:[],financeiro:{status:'em_aberto'},peso:10,valorCliente:100};
+ const viagem={id:7,numero:'V-7',situacao:'aguardando_cte',cargas:[carga],financeiro:{status:'em_aberto'}};
+ const loads=vi.fn(async()=>({items:[carga],total:60,totalPages:3}));
+ const trips=vi.fn(async()=>({items:[viagem],total:60,totalPages:3}));
+ window.RB_API={listCargasV2:loads,listViagensV2:trips,getCargasViagensV2Resumo:vi.fn(async()=>({})),getCargasViagensV2Filtros:vi.fn(async()=>({})),getViagemV2:vi.fn(async()=>viagem),saveCargaDocumentosV2:vi.fn(async()=>carga)};
+ await import('./cargas-viagens-v2.jsx');const Screen=window.CargasViagensV2;
+ render(<Screen user={{id:`cte-${tab}`}}/>);
+ if(tab==='viagens')fireEvent.click(screen.getByRole('button',{name:/^Viagens \d/}));
+ fireEvent.click(screen.getByRole('button',{name:'Aguardando CT-e',exact:true}));
+ const query=screen.getByPlaceholderText(tab==='cargas'?'Buscar carga, cliente, cidade, placa...':'Buscar viagem, placa, motorista ou CT-e...');
+ fireEvent.change(query,{target:{value:'ABC1234'}});
+ const list=tab==='cargas'?loads:trips;
+ await waitFor(()=>expect(list).toHaveBeenLastCalledWith(expect.objectContaining({status:'aguardando_cte',q:'ABC1234',page:1})));
+ fireEvent.click(screen.getByRole('button',{name:'Próxima página'}));
+ await waitFor(()=>expect(list).toHaveBeenLastCalledWith(expect.objectContaining({page:2})));
+ if(tab==='viagens')fireEvent.click(await screen.findByRole('button',{name:'Detalhes',exact:true}));
+ fireEvent.click(await screen.findByRole('button',{name:'Gerenciar CT-es',exact:true}));
+ list.mockClear();
+ fireEvent.click(screen.getByRole('button',{name:'Vincular documentos'}));
+ await waitFor(()=>expect(list).toHaveBeenLastCalledWith(expect.objectContaining({status:'aguardando_cte',q:'ABC1234',page:2})));
+ expect(within(screen.getByRole('dialog')).getByText('Viagem V-7')).toBeTruthy();
+ fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button',{name:'Fechar',exact:true})[0]);
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.getByRole('button',{name:'Aguardando CT-e',exact:true}).className).toContain('active');
+ expect(query.value).toBe('ABC1234');
+ expect(list.mock.calls.every(([params])=>params.status==='aguardando_cte'&&params.page===2)).toBe(true);
+});
 it('returns to the selected tab after remount and isolates users',async()=>{
  window.React=React;window.Icon=()=>null;
  const trips=vi.fn(async()=>({items:[],total:0,totalPages:1}));

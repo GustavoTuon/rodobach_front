@@ -1,3 +1,4 @@
+import {expenseTitle} from './expense-subtype.jsx';
 import {supplierLabel} from "./expense-supplier-origin.js";
 import {reimbursementOf,reimbursementDisplay} from './expense-report.js';
 import React,{useState} from "react";
@@ -41,11 +42,11 @@ export default function ExpenseHistory({records, isDriver, currentPlate, renderR
     return rows.map(row=><article className="mp-expense-row" key={row.id}>
       <ExpenseDetails renderContent={()=>renderRecord(row)}><summary>
         <span className="mp-expense-date"><time>{day(row).split("-").reverse().join("/")}</time><span>{row.expenseTime?.slice(0,5) || "Data da despesa"}</span></span>
-        <span className="mp-expense-description"><strong>{row.service}</strong><span>{supplierLabel(row)}</span>
+        <span className="mp-expense-description"><strong>{expenseTitle(row)}</strong><span>{supplierLabel(row)}</span><span>Lançado por: {row.author || "Não informado"}</span>
           <span className="mp-expense-evidence">{row.photoKinds?.invoice || row.hasReceipt ? "Nota anexada" : row.receiptReason ? "Ausência de nota justificada" : "Sem comprovante registrado"}</span>
         </span>
         <span className="mp-expense-amount"><b>{money(Number(row.amount))}</b><span className={`mp-status ${isExpenseChecked(row) ? "checked" : ""}`}>{isExpenseChecked(row) ? "Conferido" : "A conferir"}</span>{row.paid && <small>Pago</small>}{row.repayment && <small className={'mp-return-tag '+row.repayment.status}>{row.repayment.status==='open'?'A devolver':'Devolvido'} · {money(row.repayment.amount)}</small>}{reimbursementOf(row).status !== "nao_aplicavel" && <small className={`mp-reimbursement-badge ${reimbursementOf(row).status}`}>{reimbursementDisplay(row)}</small>}</span>
-        <span className="mp-expense-toggle"><span className="mp-expense-view">Ver detalhes</span><span className="mp-expense-hide">Fechar detalhes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><span className="mp-sr-only"> de {row.service} em {day(row).split("-").reverse().join("/")}</span></span>
+        <span className="mp-expense-toggle"><span className="mp-expense-view">Ver detalhes</span><span className="mp-expense-hide">Fechar detalhes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><span className="mp-sr-only"> de {expenseTitle(row)} em {day(row).split("-").reverse().join("/")}</span></span>
       </summary>
       </ExpenseDetails>
       {(onReview || onUndoReview || onPayment || onPosting || onReimbursement || onCorrectAmount || onRepayment) && <div className="mp-row-review">

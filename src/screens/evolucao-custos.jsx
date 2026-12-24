@@ -1,3 +1,4 @@
+import {CostSavings} from './cost-savings.jsx';
 import './cost-workspace.css';
 import {CostCommission} from './cost-commission.jsx';
 import {CostFocusActions} from './cost-focus-actions.jsx';
@@ -87,7 +88,7 @@ export function EvolucaoCustos({focused=true,onToggleFocus}) {
   const linkedFuel=financialFuel.filter(row=>row.fuelProducts?.length);
   const select=(label,value,change,values)=><label>{label}<select value={value} onChange={e=>change(e.target.value)}><option value="">Todos</option>{values.map(v=><option key={v}>{v}</option>)}</select></label>;
   const tabs=[['overview','Panorama','Visão rápida do período'],['deviations','Desvios','Entenda o que mudou'],['largest','Maiores gastos','Encontre a origem'],['vehicles','Veículos','Compare a frota'],['documents','Documentos','Confira os lançamentos'],['commission-fuel','Comissão de abastecimento','Metas de combustível'],['commission-maintenance','Comissão de manutenção','Metas de manutenção']];
-  const selectedTab=tabs.find(([key])=>key===analysisTab);
+  const selectedTab=analysisTab==='savings'?['savings','Plano de economia']:tabs.find(([key])=>key===analysisTab);
   const filterCount=fuel.length+plate.length+(commissionKind?0:category.length)+Number(Boolean(supplier))+Number(Boolean(center))+Number(Boolean(month));
   return <div ref={workspaceRef} className="view ec-page ec-workspace">
     <header className="ec-workspace-header"><div className="ec-workspace-brand"><img src="/brand/norte-03.png" alt="Norte"/><span>INTELIGÊNCIA DE CUSTOS</span></div><button className="ec-exit" onClick={onToggleFocus} disabled={!onToggleFocus}>{focused?'← Voltar ao sistema':'↗ Modo foco'}</button></header>
@@ -96,12 +97,13 @@ export function EvolucaoCustos({focused=true,onToggleFocus}) {
       <div className="ec-command-bar"><div><small>PERÍODO EM ANÁLISE</small><strong>{payload?`${ecDate(activePeriod.startDate)} — ${ecDate(activePeriod.endDate)}`:'Carregando período…'}</strong></div><div className="ec-command-actions"><button className="btn" disabled={busy} onClick={lastClosedMonth}>Último mês fechado</button>{[[1,'Este mês'],[3,'3 meses'],[6,'6 meses']].map(([n,label])=><button className="btn" key={n} disabled={busy} onClick={()=>quickPeriod(n)}>{label}</button>)}<button className="btn primary" aria-expanded={filtersOpen} aria-controls="ec-workspace-filters" onClick={()=>setFiltersOpen(value=>!value)}>Filtros{filterCount?` (${filterCount})`:''} {filtersOpen?'−':'+'}</button></div></div>
       <FleetCostFilters {...{owner,setOwner,plate,setPlate,category,setCategory,fuel,setFuel,supplier,setSupplier,center,setCenter,month,setMonth,vehicleSearch,setVehicleSearch,advanced,setAdvanced,dates,setDates,busy,load,quickPeriod,payload,vehicleOptions,select,options,owned,filtersOpen,commissionKind}}/>
       {error&&<div className="ec-workspace-error" role="alert"><span>{error} {payload?'Os dados abaixo são da última consulta concluída.':''}</span><button className="btn" disabled={busy} onClick={()=>load(false)}>Tentar novamente</button></div>}
-      <nav className="ec-workspace-nav" aria-label="Visões da análise de custos">{tabs.slice(0,5).map(([value,label,description],index)=><button key={value} aria-pressed={analysisTab===value} onClick={()=>changeView(value)}><span className="ec-nav-number">0{index+1}</span><span><b>{label}</b><small>{description}</small></span></button>)}</nav>
+      <nav className="ec-workspace-nav" aria-label="Visões da análise de custos"><button aria-pressed={analysisTab==='savings'} onClick={()=>changeView('savings')}><span className="ec-nav-number">↗</span><span><b>Plano de economia</b><small>Ações e simulação · piloto</small></span></button>{tabs.slice(0,5).map(([value,label,description],index)=><button key={value} aria-pressed={analysisTab===value} onClick={()=>changeView(value)}><span className="ec-nav-number">0{index+1}</span><span><b>{label}</b><small>{description}</small></span></button>)}</nav>
 
       {busy&&!payload&&<div className="ec-skeleton" role="status" aria-label="Carregando custos"><span/><span/><span/></div>}
       {payload&&<div className="ec-dashboard" aria-busy={busy}>
         <div className="ec-view-heading"><h2>{selectedTab[1]}</h2><p className="ec-period-caption">Comparativo: {ecDate(activePrior.startDate)} a {ecDate(activePrior.endDate)}{month&&` · Mês selecionado: ${ecMonth(month)}`}</p></div>
         {!commissionKind&&!rows.length&&<div className="ec-empty"><b>Nenhum lançamento neste recorte.</b><p>Ajuste os filtros ou escolha outro período. Ausência de lançamentos não comprova ausência de custos.</p><button className="btn" onClick={()=>setFiltersOpen(true)}>Revisar filtros</button></div>}
+        {analysisTab==='savings'&&<CostSavings rows={rows} previous={previous} period={activePeriod} prior={activePrior} onOpen={setDrawer} unavailable={busy||Boolean(error)}/>}
         {analysisTab==='overview'&&<>
           <CostEfficiency period={activePeriod} owner={owner} plates={plate} fuel={fuel} financialRows={operationalFinancialRows} supplierCodes={supplierCodes} centerCodes={centerCodes} category={category}/>
           <div className="ec-financial-caption"><h2>Custos financeiros</h2><p>Por data de emissão do documento, sem corte por vencimento. Não somar aos abastecimentos ou às OS da visão operacional.</p></div>
