@@ -22,7 +22,7 @@ it('envia subtipo padronizado sem exigir observação e mantém na revisão',asy
   window.RB_API={createPlantao:create};
   localStorage.setItem(expenseDraftKey(user,'expense'),JSON.stringify({version:null,data:{category:'Outros',subtype:'ICMS',withoutVehicle:true,date:'2026-01-01',amount:'25,00',supplier:'Fornecedor',documentType:'sem_documento',receiptReason:'Pagamento sem nota fiscal'}}));
   mount();
-  expect(screen.getByLabelText('Detalhamento da despesa').value).toBe('ICMS');
+  expect(screen.getByRole('radio',{name:'ICMS'}).checked).toBe(true);
   for(let i=0;i<5;i++)next();
   expect(screen.getByText('Outros — ICMS · Sem veículo')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Enviar para conferência'}));
@@ -34,10 +34,10 @@ it('recupera subtipo no rascunho, limpa ao trocar categoria e leva manutenção 
   const maintenance=vi.fn();
   const view=mount({onMaintenance:maintenance});
   fireEvent.click(screen.getByRole('button',{name:/^Outros/}));
-  fireEvent.change(screen.getByLabelText('Detalhamento da despesa'),{target:{value:'Estacionamento'}});
+  fireEvent.click(screen.getByRole('radio',{name:'Estacionamento'}));
   expect(readExpenseDraft(user,'expense').subtype).toBe('Estacionamento');
   view.unmount();mount({onMaintenance:maintenance});
-  expect(screen.getByLabelText('Detalhamento da despesa').value).toBe('Estacionamento');
+  expect(screen.getByRole('radio',{name:'Estacionamento'}).checked).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:/^Manutenção/}));
   fireEvent.change(screen.getByLabelText('Detalhamento da despesa'),{target:{value:'Elétrica'}});
   next();expect(maintenance).toHaveBeenCalledWith(expect.objectContaining({subtype:'Elétrica'}));
@@ -48,8 +48,8 @@ it('recupera subtipo no rascunho, limpa ao trocar categoria e leva manutenção 
 it('edição mantém classificação e opção livre exige descrição',()=>{
   window.RB_API={};
   mount({record:{id:'edit',version:1,service:'Outros',subtype:'ICMS',amount:25,expenseDate:'2026-01-01',supplier:'Fornecedor',documentType:'sem_documento',receiptReason:'Pagamento sem nota fiscal'}});
-  expect(screen.getByLabelText('Detalhamento da despesa').value).toBe('ICMS');
-  fireEvent.change(screen.getByLabelText('Detalhamento da despesa'),{target:{value:''}});
+  expect(screen.getByRole('radio',{name:'ICMS'}).checked).toBe(true);
+  fireEvent.click(screen.getByRole('radio',{name:/Outra despesa/}));
   for(let i=0;i<5;i++)next();
   expect(screen.getByRole('alert').textContent).toContain('Descreva a despesa');
   fireEvent.change(screen.getByLabelText('Descreva a despesa'),{target:{value:'Lavagem do veículo'}});
