@@ -1626,12 +1626,6 @@ function MaintenanceForm({
             </div>
             {reimbursementCheckedAt && <p className="mp-card-help">Reembolsos consultados no ERP em {new Date(reimbursementCheckedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}. Use Atualizar lista para consultar novamente.</p>}
             {reimbursementWarning && <p role="alert">{reimbursementWarning}</p>}
-            <ExpenseFilters values={{repayment:repaymentFilter,vehicle:vehicleFilter,text:textSearch,searchMode,dateFrom,dateTo,paid:paidFilter,posted:postedFilter,status:filter,trip:tripFilter,reimbursement:effectiveReimbursementFilter,source:sourceFilter}}
-              onChange={(key,value)=>({repayment:setRepaymentFilter,vehicle:setVehicleFilter,text:setTextSearch,searchMode:setSearchMode,dateFrom:setDateFrom,dateTo:setDateTo,paid:setPaidFilter,posted:setPostedFilter,status:setFilter,trip:setTripFilter,reimbursement:setReimbursementFilter,source:setSourceFilter})[key](value)}
-              onClear={()=>{setTextSearch("");setSearchMode("contains");setDateFrom("");setDateTo("");setPaidFilter("");setPostedFilter("");setFilter("all");setTripFilter("");setReimbursementFilter("");setSourceFilter("");setRepaymentFilter("");setVehicleFilter("");}}
-              trips={tripOptions} manager={manager} today={today} records={visible} cardRecords={contextual} refundRecords={refundRecords} loading={recordsLoading||Boolean(recordsError)}/>
-            <div className="mp-records">
-              {recordsLoading && <p role="status">Carregando lançamentos…</p>}
               {recordsError && (
                 <div role="alert">
                   {recordsError}
@@ -1643,6 +1637,12 @@ function MaintenanceForm({
                   </button>
                 </div>
               )}
+            <ExpenseFilters values={{repayment:repaymentFilter,vehicle:vehicleFilter,text:textSearch,searchMode,dateFrom,dateTo,paid:paidFilter,posted:postedFilter,status:filter,trip:tripFilter,reimbursement:effectiveReimbursementFilter,source:sourceFilter}}
+              onChange={(key,value)=>({repayment:setRepaymentFilter,vehicle:setVehicleFilter,text:setTextSearch,searchMode:setSearchMode,dateFrom:setDateFrom,dateTo:setDateTo,paid:setPaidFilter,posted:setPostedFilter,status:setFilter,trip:setTripFilter,reimbursement:setReimbursementFilter,source:setSourceFilter})[key](value)}
+              onClear={()=>{setTextSearch("");setSearchMode("contains");setDateFrom("");setDateTo("");setPaidFilter("");setPostedFilter("");setFilter("all");setTripFilter("");setReimbursementFilter("");setSourceFilter("");setRepaymentFilter("");setVehicleFilter("");}}
+              trips={tripOptions} manager={manager} today={today} records={visible} cardRecords={contextual} refundRecords={refundRecords} loading={recordsLoading} error={recordsError}/>
+            <div className="mp-records">
+              {recordsLoading && <p role="status">Carregando lançamentos…</p>}
               {!recordsLoading && !recordsError && visible.length === 0 ? (
                 <div className="mp-empty">
                   <Icon name="list" size={32} />

@@ -34,7 +34,7 @@ const reimbursementOptions=[['','Todos'],['com_reembolso','Todos com reembolso']
 const repaymentOptions=[['','Todas'],['open','Devolução pendente'],['settled','Devolução baixada'],['none','Sem pendência registrada']];
 const sourceOptions=[['','Todos'],['colaborador','Colaborador'],['motorista','Motorista'],['unknown','Perfil não registrado']];
 const labelOf=(options,value)=>options.find(([key])=>key===value)?.[1] || value;
-export default function ExpenseFilters({values:v,onChange:set,onClear,trips,manager,today,records,cardRecords=records,refundRecords=cardRecords,loading}) {
+export default function ExpenseFilters({values:v,onChange:set,onClear,trips,manager,today,records,cardRecords=records,refundRecords=cardRecords,loading,error=false}) {
   const helpId=useId();
   const advancedCount=[v.paid,v.posted,v.status==='all'?'':v.status,v.reimbursement,v.repayment,v.source].filter(Boolean).length;
   const clearAdvanced=()=>{set('paid','');set('posted','');set('status','all');set('reimbursement','');set('source','');set('repayment','');};
@@ -60,9 +60,9 @@ export default function ExpenseFilters({values:v,onChange:set,onClear,trips,mana
   if(v.trip){const trip=trips.find(([key])=>key===v.trip)?.[1];add('trip',v.trip==='unlinked'?'Sem viagem vinculada':`Viagem ${trip?.number || v.trip} · Empresa ${trip?.company || '—'}`);}
   const total=records.reduce((sum,row)=>sum+Math.round(Number(row.amount)*100),0)/100;
   return <section className="mp-expense-filters" aria-label="Filtros das despesas">
-    <div className="mp-pending-cards" aria-label="Filtrar por pendência">{cards.map(card=>{const items=cardRecords.filter(card.match),amount=items.reduce((sum,row)=>sum+Math.round(Number(row.amount)*100),0)/100;return <button type="button" key={card.key} className={`mp-pending-card ${card.key}`} aria-pressed={active===card.key} aria-label={card.label} disabled={loading} onClick={()=>choose(card.key)}><span className="mp-pending-card-title">{card.label}<span aria-hidden="true">{active===card.key?'✓':'→'}</span></span><strong>{loading?'—':items.length}<small> {items.length===1?'despesa':'despesas'}</small></strong><span>{loading?'Carregando…':amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</span></button>;})}</div>
+    <div className="mp-pending-cards" aria-label="Filtrar por pendência">{cards.map(card=>{const items=cardRecords.filter(card.match),amount=items.reduce((sum,row)=>sum+Math.round(Number(row.amount)*100),0)/100;return <button type="button" key={card.key} className={`mp-pending-card ${card.key}`} aria-pressed={active===card.key} aria-label={card.label} disabled={loading||Boolean(error)} onClick={()=>choose(card.key)}><span className="mp-pending-card-title">{card.label}<span aria-hidden="true">{active===card.key?'✓':'→'}</span></span><strong>{loading||error?'—':items.length}<small> {items.length===1?'despesa':'despesas'}</small></strong><span>{loading?'Carregando…':error?'Consulta indisponível':amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</span></button>;})}</div>
     <p className="mp-card-help">Os atalhos acima substituem os filtros de pagamento, lançamento, conferência e reembolso.</p>
-    <ReimbursementFilters rows={refundRecords} loading={loading} selected={v.reimbursement} onSelect={key=>set('reimbursement',key)}/>
+    <ReimbursementFilters rows={refundRecords} loading={loading} error={error} selected={v.reimbursement} onSelect={key=>set('reimbursement',key)}/>
     <div className="mp-period-filters">
       <div className="mp-unified-search">
         <div className="mp-search-head">
@@ -99,6 +99,6 @@ export default function ExpenseFilters({values:v,onChange:set,onClear,trips,mana
     </details>
     {chips.length>0&&<div className="mp-active-filters" aria-label="Filtros ativos">{chips.map(chip=><button type="button" key={chip.key} onClick={chip.remove} aria-label={`Remover filtro ${chip.text}`}>{chip.text}<span aria-hidden="true"> ×</span></button>)}<button type="button" className="mp-clear-filters" onClick={onClear}>Limpar tudo</button></div>}
     {v.dateFrom&&v.dateTo&&v.dateFrom>v.dateTo&&<p role="alert">O início do período deve ser anterior ao fim.</p>}
-    {!loading&&<p className="mp-filter-result" role="status">{active&&active!=='all'?`${cards.find(c=>c.key===active)?.label || labelOf(reimbursementOptions,active)}: `:''}{records.length} {records.length===1?'despesa':'despesas'} · {new Set(records.map(r=>r.plate).filter(Boolean)).size} {new Set(records.map(r=>r.plate).filter(Boolean)).size===1?'veículo':'veículos'} · {total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}{records.some(r=>!r.plate) && ` · ${records.filter(r=>!r.plate).length} sem veículo`}</p>}
+    {!loading&&!error&&<p className="mp-filter-result" role="status">{active&&active!=='all'?`${cards.find(c=>c.key===active)?.label || labelOf(reimbursementOptions,active)}: `:''}{records.length} {records.length===1?'despesa':'despesas'} · {new Set(records.map(r=>r.plate).filter(Boolean)).size} {new Set(records.map(r=>r.plate).filter(Boolean)).size===1?'veículo':'veículos'} · {total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}{records.some(r=>!r.plate) && ` · ${records.filter(r=>!r.plate).length} sem veículo`}</p>}
   </section>;
 }
