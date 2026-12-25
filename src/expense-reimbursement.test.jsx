@@ -124,7 +124,7 @@ it('filtra todos os reembolsos independentemente do pagamento da despesa',()=>{
 });
 
 it('documento vinculado usa recebimento do ERP sem controle manual',()=>{
- const record={id:'linked',reimbursement:{status:'recebido',customer:'Cliente',document:'CT-e 123',erpDocument:{company:'2',series:'1',code:'123'},receivedDate:'2026-11-23',note:''}};
+ const record={id:'linked',reimbursementSync:{status:'verified',checkedAt:'2026-12-25T12:00:00Z'},reimbursement:{status:'recebido',customer:'Cliente',document:'CT-e 123',erpDocument:{company:'2',series:'1',code:'123'},receivedDate:'2026-11-23',note:''}};
  render(<ExpenseReimbursement record={record} onSave={vi.fn()}/>);
  expect(screen.queryByRole('radio',{name:'Reembolso recebido'})).toBeNull();
  expect(screen.queryByLabelText('Data do recebimento')).toBeNull();
@@ -146,4 +146,36 @@ it('busca numero e serie e salva a identidade da opcao selecionada',async()=>{
  fireEvent.keyDown(input,{key:'ArrowDown'});fireEvent.keyDown(input,{key:'Enter'});
  fireEvent.click(screen.getByRole('button',{name:'Salvar reembolso'}));
  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({erpDocument:{company:'2',series:'2',code:'200'}})));
+});
+
+it('explica status automático, consulta sem salvar e atualiza o resultado recebido',async()=>{
+ const record={id:'auto',paid:true,reimbursementSync:{status:'verified',checkedAt:'2026-12-25T12:00:00Z'},reimbursement:{status:'cobrado',customer:'Cliente teste',document:'CT-e 5039',erpDocument:{company:'2',series:'1',code:'5039'},receivedDate:null,note:''}};
+ const save=vi.fn(),refresh=vi.fn();
+ const view=render(<ExpenseReimbursement record={record} onSave={save} onRefresh={refresh}/>);
+ expect(screen.getByText('Status automático pelo ERP')).toBeTruthy();
+ expect(screen.getByText('Aguardando reembolso')).toBeTruthy();
+ expect(screen.getByText(/não pode ser alterada manualmente/)).toBeTruthy();
+ expect(screen.getByText(/O pagamento da despesa já foi registrado/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Atualizar situação'}));
+ await waitFor(()=>expect(refresh).toHaveBeenCalledWith('auto'));
+ expect(save).not.toHaveBeenCalled();
+ view.rerender(<ExpenseReimbursement record={{...record,reimbursement:{...record.reimbursement,status:'recebido',receivedDate:'2026-12-24'}}} onSave={save} onRefresh={refresh}/>);
+ expect(screen.getByText('Reembolso recebido')).toBeTruthy();
+ expect(screen.getByText('Recebido no ERP em 24/12/2026.')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Observações do reembolso'),{target:{value:'Conferir comprovante'}});
+ expect(screen.getByRole('button',{name:'Atualizar situação'}).disabled).toBe(true);
+ expect(screen.getByText('Salve ou descarte as alterações antes de atualizar a situação.')).toBeTruthy();
+});
+it('não confirma recebimento com ERP indisponível e permite repetir consulta que falhou',async()=>{
+ const record={id:'offline',reimbursementSync:{status:'unavailable'},reimbursement:{status:'recebido',customer:'Cliente',document:'CT-e 1',erpDocument:{company:'2',series:'1',code:'1'},receivedDate:'2026-12-01',note:''}};
+ const refresh=vi.fn().mockRejectedValueOnce(new Error('Falha de rede')).mockResolvedValueOnce(record);
+ const view=render(<ExpenseReimbursement record={record} onRefresh={refresh} onSave={vi.fn()}/>);
+ expect(screen.getByText('Recebimento não confirmado')).toBeTruthy();
+ expect(screen.queryByText('Reembolso recebido')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Atualizar situação'}));
+ expect((await screen.findByRole('alert')).textContent).toBe('Falha de rede');
+ fireEvent.click(screen.getByRole('button',{name:'Atualizar situação'}));
+ await waitFor(()=>expect(refresh).toHaveBeenCalledTimes(2));
+ view.rerender(<ExpenseReimbursement record={{...record,reimbursementSync:{status:'needs_review'}}} onSave={vi.fn()}/>);
+ expect(screen.getByText('Confira o vínculo do CT-e')).toBeTruthy();
 });

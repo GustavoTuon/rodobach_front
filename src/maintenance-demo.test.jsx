@@ -956,3 +956,19 @@ it('encerra carregamento em falha de consulta e recupera os indicadores ao tenta
  expect(cards.queryAllByText('Consulta indisponível')).toHaveLength(0);
  expect(cards.getByRole('status').textContent).toContain('0 despesas');
 });
+
+it('atualiza situação automática no modal e na lista sem gravar reembolso',async()=>{
+ const row={id:'auto-refresh',version:1,plate:'ABC1234',amount:100,service:'Descarga',supplier:'Fornecedor',date:'2026-12-01T12:00:00Z',expenseDate:'2026-12-01',paid:true,reimbursementSync:{status:'verified',checkedAt:'2026-12-25T12:00:00Z'},reimbursement:{status:'cobrado',customer:'Cliente',document:'CT-e 5039',erpDocument:{company:'2',series:'1',code:'5039'},note:'',receivedDate:null}};
+ window.RB_API.listPlantao.mockResolvedValueOnce({records:[row]}).mockResolvedValueOnce({records:[{...row,reimbursement:{...row.reimbursement,status:'recebido',receivedDate:'2026-12-24'}}]});
+ window.RB_API.updatePlantaoControl=vi.fn();
+ render(<MaintenanceDemo/>);
+ fireEvent.click((await screen.findByText('ABC1234',{}, {timeout:10000})).closest('summary'));
+ fireEvent.click(await screen.findByRole('button',{name:'Editar reembolso'}));
+ const dialog=within(screen.getByRole('dialog'));
+ expect(dialog.getByText('Aguardando reembolso')).toBeTruthy();
+ fireEvent.click(dialog.getByRole('button',{name:'Atualizar situação'}));
+ await dialog.findByText('Reembolso recebido');
+ expect(window.RB_API.listPlantao).toHaveBeenCalledTimes(2);
+ expect(window.RB_API.updatePlantaoControl).not.toHaveBeenCalled();
+ expect(dialog.getByText('Nenhuma alteração pendente')).toBeTruthy();
+});

@@ -525,6 +525,16 @@ function MaintenanceForm({
       active = false;
     };
   }, [manager, recordsAttempt]);
+  async function refreshReimbursement(id) {
+    const data=await window.RB_API.listPlantao(false);
+    const updated=data.records.find(row=>row.id===id);
+    if(!updated)throw new Error('Despesa não encontrada. Atualize a lista para conferir.');
+    setRecords(data.records);
+    setReimbursementWarning(data.reimbursementWarning || '');
+    setReimbursementCheckedAt(data.reimbursementCheckedAt || null);
+    setReimbursementRecord(current=>current?.id===id?updated:current);
+    return updated;
+  }
   const recordTrip = r => r.unloading?.trip || r.trip;
   const tripKey = trip => trip ? `${trip.company}:${trip.number}` : "unlinked";
   const tripOptions = [...new Map(records.map(recordTrip).filter(Boolean).map(trip=>[tripKey(trip),trip])).entries()]
@@ -934,7 +944,7 @@ function MaintenanceForm({
                         {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem veículo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
                       </div>
                     </div>
-                    {canReimburse && !user.readOnly && <ExpenseReimbursement key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
+                    {canReimburse && !user.readOnly && <ExpenseReimbursement onRefresh={refreshReimbursement} key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
                     {r.paymentDetails && <section className="mp-detail-section"><h4>Dados para pagamento</h4><dl className="mp-detail-grid"><div><dt>Titular da conta</dt><dd>{r.paymentDetails.holderName}</dd></div><div><dt>Chave PIX</dt><dd>{r.paymentDetails.pixKey}</dd></div></dl></section>}
                     {manager ? <details className="mp-finance-share"><summary>Resumo para o financeiro / WhatsApp</summary><ExpenseWhatsappSummary record={r} compact/></details> : <ExpenseWhatsappSummary record={r}/>}
                     {r.paid && <p className="mp-field-help">Forma de pagamento: {r.paymentMethod?.name || "Não informada"}</p>}
@@ -1167,7 +1177,7 @@ function MaintenanceForm({
       {reimbursementRecord && canReimburse && <MaintenanceDialog onClose={()=>setReimbursementRecord(null)} saving={saving} step="reimbursement"><div className="mp-form mp-payment-modal mp-reimbursement-modal">
         <header className="mp-reimbursement-header"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Lançar reembolso</h2>
         <p>{reimbursementRecord.plate || 'Sem veículo'} · {money(reimbursementRecord.amount)}</p></header>
-        <ExpenseReimbursement onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
+        <ExpenseReimbursement onRefresh={refreshReimbursement} onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
       </div></MaintenanceDialog>}
       {reimbursementReviewOpen && manager && <ReimbursementReview records={records} checkedAt={reimbursementCheckedAt} warning={reimbursementWarning} loading={recordsLoading} error={recordsError} onRefresh={()=>setRecordsAttempt(n=>n+1)} Dialog={MaintenanceDialog} onClose={()=>setReimbursementReviewOpen(false)}/>}
       {receiptView && <MaintenanceDialog onClose={() => setReceiptView(null)} saving={false} step="receipt">
