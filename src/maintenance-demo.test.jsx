@@ -12,6 +12,19 @@ import {
 } from "@testing-library/react";
 import MaintenanceDemo, { sanitizeAmount } from "./maintenance-demo.jsx";
 const KEY = "rodobach-maintenance-demo-v2";
+it('abre auditoria geral das despesas com autor e campos alterados',async()=>{
+ await ready();
+ fireEvent.click(screen.getByRole('button',{name:'Fechar lançamento'}));
+ window.RB_API.operationHistory=vi.fn(async()=>({history:[{id:'1',registro_id:'expense',entidade:'despesa',evento:'edit',usuario_login:'adriana',ocorrido_em:'2026-12-29T15:00:00Z',antes:{placa:'ABC1234',valor:100},depois:{placa:'ABC1234',valor:120}}],next:null}));
+ fireEvent.click(screen.getByRole('button',{name:'Auditoria de despesas'}));
+ const dialog=within(screen.getByRole('dialog'));
+ await dialog.findByText('adriana');
+ expect(dialog.getByRole('columnheader',{name:'Antes'})).toBeTruthy();
+ expect(dialog.getByRole('columnheader',{name:'Depois'})).toBeTruthy();
+ expect(window.RB_API.operationHistory).toHaveBeenCalledWith('despesa',undefined);
+ fireEvent.click(dialog.getByRole('button',{name:'Fechar auditoria'}));
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
 it('atualiza reembolsos dentro do relatório mantendo busca, autor e seleção',async()=>{
  const row={id:'review-refresh',version:1,plate:'ABC1234',amount:100,service:'Outros',note:'ICMS',supplier:'Fornecedor',author:'Fernando',authorId:99,expenseDate:'2026-01-01',date:'2026-01-01T12:00:00Z',reimbursement:{status:'a_cobrar',customer:'Cliente'}};
  let finishRefresh;
@@ -784,7 +797,7 @@ it("registra reembolso recebido no detalhe da aba pagamentos", async () => {
   window.RB_API.updatePlantaoControl = vi.fn(async (_id, body) => ({record:{...record,...body,version:2}}));
   fireEvent.click(status);
   fireEvent.change(screen.getByLabelText('Cliente do reembolso'), {target:{value:'Cliente teste'}});
-  fireEvent.change(screen.getByLabelText('CT-e / documento de cobrança'), {target:{value:'CT-e 123'}});
+  fireEvent.change(screen.getByLabelText('CT-e / orçamento / documento de cobrança'), {target:{value:'CT-e 123'}});
   fireEvent.change(screen.getByLabelText('Data do recebimento'), {target:{value:'2026-09-30'}});
   fireEvent.click(screen.getByRole('button', {name:'Salvar reembolso'}));
   await waitFor(() => expect(window.RB_API.updatePlantaoControl).toHaveBeenCalledWith(record.id, {
@@ -955,4 +968,20 @@ it('encerra carregamento em falha de consulta e recupera os indicadores ao tenta
  expect(screen.queryByText('Falha ao consultar despesas')).toBeNull();
  expect(cards.queryAllByText('Consulta indisponível')).toHaveLength(0);
  expect(cards.getByRole('status').textContent).toContain('0 despesas');
+});
+
+it('atualiza situação automática no modal e na lista sem gravar reembolso',async()=>{
+ const row={id:'auto-refresh',version:1,plate:'ABC1234',amount:100,service:'Descarga',supplier:'Fornecedor',date:'2026-12-01T12:00:00Z',expenseDate:'2026-12-01',paid:true,reimbursementSync:{status:'verified',checkedAt:'2026-12-25T12:00:00Z'},reimbursement:{status:'cobrado',customer:'Cliente',document:'CT-e 5039',erpDocument:{company:'2',series:'1',code:'5039'},note:'',receivedDate:null}};
+ window.RB_API.listPlantao.mockResolvedValueOnce({records:[row]}).mockResolvedValueOnce({records:[{...row,reimbursement:{...row.reimbursement,status:'recebido',receivedDate:'2026-12-24'}}]});
+ window.RB_API.updatePlantaoControl=vi.fn();
+ render(<MaintenanceDemo/>);
+ fireEvent.click((await screen.findByText('ABC1234',{}, {timeout:10000})).closest('summary'));
+ fireEvent.click(await screen.findByRole('button',{name:'Editar reembolso'}));
+ const dialog=within(screen.getByRole('dialog'));
+ expect(dialog.getByText('Aguardando reembolso')).toBeTruthy();
+ fireEvent.click(dialog.getByRole('button',{name:'Atualizar situação'}));
+ await dialog.findByText('Reembolso recebido');
+ expect(window.RB_API.listPlantao).toHaveBeenCalledTimes(2);
+ expect(window.RB_API.updatePlantaoControl).not.toHaveBeenCalled();
+ expect(dialog.getByText('Nenhuma alteração pendente')).toBeTruthy();
 });

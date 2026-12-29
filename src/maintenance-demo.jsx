@@ -1,3 +1,4 @@
+import OperationHistory,{AuditEntries} from './audit-history.jsx';
 import ExpenseRepayment,{RepaymentDetails} from './expense-repayment.jsx';
 import ExpenseWithoutVehicle from './expense-without-vehicle.jsx';
 import {matchesExpenseVehicle} from './expense-vehicle.js';
@@ -433,6 +434,7 @@ function MaintenanceForm({
   const [deleting, setDeleting] = useState(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [history, setHistory] = useState(null);
+  const [auditOpen,setAuditOpen]=useState(false);
   const [records, setRecords] = useState([]);
   const [recordsLoading, setRecordsLoading] = useState(true);
   const [recordsAttempt, setRecordsAttempt] = useState(0);
@@ -525,6 +527,16 @@ function MaintenanceForm({
       active = false;
     };
   }, [manager, recordsAttempt]);
+  async function refreshReimbursement(id) {
+    const data=await window.RB_API.listPlantao(false);
+    const updated=data.records.find(row=>row.id===id);
+    if(!updated)throw new Error('Despesa não encontrada. Atualize a lista para conferir.');
+    setRecords(data.records);
+    setReimbursementWarning(data.reimbursementWarning || '');
+    setReimbursementCheckedAt(data.reimbursementCheckedAt || null);
+    setReimbursementRecord(current=>current?.id===id?updated:current);
+    return updated;
+  }
   const recordTrip = r => r.unloading?.trip || r.trip;
   const tripKey = trip => trip ? `${trip.company}:${trip.number}` : "unlinked";
   const tripOptions = [...new Map(records.map(recordTrip).filter(Boolean).map(trip=>[tripKey(trip),trip])).entries()]
@@ -934,7 +946,7 @@ function MaintenanceForm({
                         {canPay && !user.readOnly && <button type="button" className="mp-finance-action" disabled={saving} aria-label={`${r.paid ? "Editar pagamento" : "Registrar pagamento"} — ${r.plate || 'Sem veículo'}`} onClick={()=>openPayment(r)}>{r.paid ? "Editar pagamento" : "Registrar pagamento"}</button>}
                       </div>
                     </div>
-                    {canReimburse && !user.readOnly && <ExpenseReimbursement key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
+                    {canReimburse && !user.readOnly && <ExpenseReimbursement onRefresh={refreshReimbursement} key={`${r.id}:${r.version}`} record={r} disabled={saving || user.readOnly} onSave={value=>updateControl(r,"reimbursement",value)}/>}
                     {r.paymentDetails && <section className="mp-detail-section"><h4>Dados para pagamento</h4><dl className="mp-detail-grid"><div><dt>Titular da conta</dt><dd>{r.paymentDetails.holderName}</dd></div><div><dt>Chave PIX</dt><dd>{r.paymentDetails.pixKey}</dd></div></dl></section>}
                     {manager ? <details className="mp-finance-share"><summary>Resumo para o financeiro / WhatsApp</summary><ExpenseWhatsappSummary record={r} compact/></details> : <ExpenseWhatsappSummary record={r}/>}
                     {r.paid && <p className="mp-field-help">Forma de pagamento: {r.paymentMethod?.name || "Não informada"}</p>}
@@ -1030,7 +1042,7 @@ function MaintenanceForm({
                       >
                         {history?.id === r.id
                           ? "Fechar histórico"
-                          : "Histórico"}
+                          : "Auditoria"}
                       </button>
                     </div>
                     {deleting === r.id && (
@@ -1081,47 +1093,7 @@ function MaintenanceForm({
                         ) : history.error ? (
                           <p role="alert">{history.error}</p>
                         ) : history.items.length ? (
-                          history.items.map((h, i) => (
-                            <div key={i}>
-                              <strong>
-                                {{
-                                  create: "Registrado",
-                                  edit: "Editado",
-                                  delete: "Excluído",
-                                  check: "Conferido",
-                                  uncheck: "Conferência desfeita",
-                                  status: "Controle atualizado",
-                                  open_repayment: "Pendência de devolução aberta",
-                                  settle_repayment: "Pendência de devolução baixada",
-                                  correct_amount: "Valor corrigido",
-                                }[h.evento] || h.evento}
-                              </strong>{" "}
-                              · {h.usuario_login} ·{" "}
-                              {new Date(h.ocorrido_em).toLocaleString("pt-BR", {
-                                timeZone: "America/Sao_Paulo",
-                              })}
-                              {h.evento === "status" && <p>Pagamento: {h.depois?.data_pagamento ? displayDay(String(h.depois.data_pagamento).slice(0,10)) : "Não registrado"} · Forma: {h.depois?.forma_pagamento_nome || "Não informada"}</p>}
-                              {h.depois?.reembolso && <p>Reembolso: {reimbursementLabels[h.depois.reembolso.status]} · {h.depois.reembolso.customer} · {h.depois.reembolso.document} {h.depois.reembolso.receivedDate && `· Recebido em ${displayDay(h.depois.reembolso.receivedDate)}`}</p>}
-                              {h.depois?.descarga && <p>Descarga · Viagem {h.depois.descarga.trip.number} · {cteLabel(h.depois.descarga.cte)} · {documentItinerary(h.depois.descarga.cte)} · {h.depois.descarga.cte.customerName} · Reembolso: {h.depois.descarga.reimbursement ? 'Sim' : 'Não'}</p>}
-                              {["open_repayment","settle_repayment"].includes(h.evento) && h.depois?.pendencia_devolucao && <RepaymentDetails data={h.depois.pendencia_devolucao}/>}
-                              {h.evento === "correct_amount" && <p>Valor anterior: {money(Number(h.antes?.valor))} · Novo valor: {money(Number(h.depois?.valor))}<br/>Justificativa: {h.depois?.justificativa_correcao}</p>}
-                              {h.evento === "edit" && (
-                                <p>
-                                  Antes: {h.antes.placa} ·{" "}
-                                  {money(Number(h.antes.valor))} ·{" "}
-                                  {String(h.antes.data_despesa)} ·{" "}
-                                  {h.antes.fornecedor || "Sem fornecedor"} ·{" "}
-                                  {h.antes.documento || "Sem comprovante"}
-                                  <br />
-                                  Depois: {h.depois.placa} ·{" "}
-                                  {money(Number(h.depois.valor))} ·{" "}
-                                  {String(h.depois.data_despesa)} ·{" "}
-                                  {h.depois.fornecedor || "Sem fornecedor"} ·{" "}
-                                  {h.depois.documento || "Sem comprovante"} {h.depois.numero_fogo && <>· Pneu: {h.depois.numero_fogo}{h.depois.pneu_vinculado?.positionName ? ` · ${h.depois.pneu_vinculado.positionName}` : ' · informado manualmente'}</>} {manager && <>· Pago: {controlLabel(h.depois.pago)}{h.depois.data_pagamento ? ` em ${displayDay(String(h.depois.data_pagamento).slice(0, 10))}` : ""} · Lançado: {controlLabel(h.depois.lancado)}</>}
-                                </p>
-                              )}
-                            </div>
-                          ))
+                          <AuditEntries items={history.items}/>
                         ) : (
                           <p>
                             Registro anterior ao histórico de alterações.
@@ -1167,9 +1139,10 @@ function MaintenanceForm({
       {reimbursementRecord && canReimburse && <MaintenanceDialog onClose={()=>setReimbursementRecord(null)} saving={saving} step="reimbursement"><div className="mp-form mp-payment-modal mp-reimbursement-modal">
         <header className="mp-reimbursement-header"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Lançar reembolso</h2>
         <p>{reimbursementRecord.plate || 'Sem veículo'} · {money(reimbursementRecord.amount)}</p></header>
-        <ExpenseReimbursement onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
+        <ExpenseReimbursement onRefresh={refreshReimbursement} onClose={()=>setReimbursementRecord(null)} initialStatus={reimbursementRecord.reimbursementInitialStatus} record={reimbursementRecord} disabled={saving} onSave={async value=>{const ok=await updateControl(reimbursementRecord,"reimbursement",value);if(ok)setReimbursementRecord(null);return ok;}}/>
       </div></MaintenanceDialog>}
       {reimbursementReviewOpen && manager && <ReimbursementReview records={records} checkedAt={reimbursementCheckedAt} warning={reimbursementWarning} loading={recordsLoading} error={recordsError} onRefresh={()=>setRecordsAttempt(n=>n+1)} Dialog={MaintenanceDialog} onClose={()=>setReimbursementReviewOpen(false)}/>}
+      {auditOpen && <MaintenanceDialog onClose={()=>setAuditOpen(false)} saving={false} step="audit"><div className="mp-form mp-payment-modal"><h2 id="mp-edit-title">Auditoria de despesas</h2><OperationHistory entity="despesa"/><button type="button" className="mp-cancel-edit" onClick={()=>setAuditOpen(false)}>Fechar auditoria</button></div></MaintenanceDialog>}
       {receiptView && <MaintenanceDialog onClose={() => setReceiptView(null)} saving={false} step="receipt">
         <div className="mp-form mp-payment-modal"><div className="mp-section-title"><h2 id="mp-edit-title" data-step-title tabIndex={-1}>Comprovante da despesa</h2><button className="mp-close" onClick={() => setReceiptView(null)} aria-label="Fechar comprovante">×</button></div>
           {receiptView.loading ? <p role="status">Carregando foto…</p> : receiptView.error ? <p role="alert">{receiptView.error}</p> : <div>{Object.entries(receiptView.photos || {invoice:receiptView.receipt}).filter(([,photo])=>photo).map(([kind,photo])=><figure key={kind}><figcaption>{{odometer:"Painel / hodômetro",pump:"Bomba de combustível",invoice:"Nota / comprovante"}[kind]}</figcaption><img className="driver-receipt" src={photo} alt={kind === "invoice" ? "Foto do comprovante da despesa" : `Foto de ${kind === "pump" ? "bomba" : "painel"}`} /></figure>)}</div>}
@@ -1611,6 +1584,7 @@ function MaintenanceForm({
 
             </div>
             <div className="mp-history-label">
+              {manager && <button type="button" className="mp-cancel-edit" onClick={()=>setAuditOpen(true)}>Auditoria de despesas</button>}
               {manager && <button type="button" className="mp-cancel-edit" disabled={recordsLoading || Boolean(recordsError)} onClick={()=>setReimbursementReviewOpen(true)}>Relatório de despesas</button>}
               <button
                 className="mp-cancel-edit"

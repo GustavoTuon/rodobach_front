@@ -1,0 +1,9 @@
+.mp-reimbursement-auto{padding:18px;margin:16px 0 20px;border:1px solid var(--border,#dae2ea);border-radius:14px;background:var(--surface-2,#f4f7fb);display:grid;gap:10px;min-width:0}
+.mp-reimbursement-auto-tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--accent,#3d72aa)}
+.mp-reimbursement-auto>strong{font-size:20px;line-height:1.35;color:var(--text,#172638)}
+.mp-reimbursement-auto.is-received>strong{color:#087a65}
+.mp-reimbursement-auto p{margin:0;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.mp-reimbursement-auto .mp-reimbursement-auto-explanation{border-top:1px solid var(--border,#dae2ea);padding-top:12px}
+.mp-reimbursement-auto-customer{font-weight:600}.mp-reimbursement-auto small{font-size:12px;line-height:1.5;color:var(--text-2,#657080)}
+.mp-reimbursement-auto-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}.mp-reimbursement-auto-tools button{white-space:nowrap;min-height:42px}.mp-reimbursement-auto button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){.mp-reimbursement-auto{padding:16px}.mp-reimbursement-auto-tools{align-items:stretch;flex-direction:column}.mp-reimbursement-auto-tools button{width:100%}}
