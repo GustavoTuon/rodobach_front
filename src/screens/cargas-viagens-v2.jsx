@@ -1,3 +1,5 @@
+import OperationHistory from '../audit-history.jsx';
+import CargaHistoricoValores from '../carga-historico-valores.jsx';
 import { DriverBoard } from '../portal-office.jsx';
 import {CargasPeriodFilter} from './cargas-period-filter.jsx';
 import { ForecastFields, ForecastBadge, ForecastDashboard, ForecastHistory, NotLoadedForm, NotLoadedReportButton } from "../cargas-acompanhamento.jsx";
@@ -924,7 +926,11 @@ export function Cv2ErpDocumentModal({ viagem, onClose, onSaved }) {
 export function Cv2TripDetails({ viagem: initialViagem, onClose, onLinkCte, onDuplicateCarga }) {
   const [viagem,setViagem]=useState(initialViagem);
   const [linking,setLinking]=useState(false);
+  const [historyCarga,setHistoryCarga]=useState(null);
+  const [auditEntity,setAuditEntity]=useState(null);
   useEffect(()=>setViagem(initialViagem),[initialViagem]);
+  if(auditEntity) return <Cv2Modal wide title="Auditoria de alterações" onClose={()=>setAuditEntity(null)}><div className="cv2-modal-body"><OperationHistory entity={auditEntity.entity} id={auditEntity.id}/></div></Cv2Modal>;
+  if(historyCarga) return <Cv2Modal wide title={`Histórico de valores · ${historyCarga.codigo}`} onClose={()=>setHistoryCarga(null)}><div className="cv2-modal-body"><CargaHistoricoValores id={historyCarga.id}/></div></Cv2Modal>;
   if(linking) return <Cv2ErpDocumentModal viagem={viagem} onClose={()=>setLinking(false)} onSaved={documentoErp=>{setViagem(current=>({...current,documentoErp}));setLinking(false);}} />;
   return <Cv2Modal title={`Viagem ${viagem.numero}`} subtitle={`${cv2Date(viagem.data)} · ${viagem.placa || "Sem placa"}`} onClose={onClose} wide>
     <div className="cv2-modal-body">
@@ -938,12 +944,13 @@ export function Cv2TripDetails({ viagem: initialViagem, onClose, onLinkCte, onDu
         {viagem.previsao ? <ForecastBadge item={viagem}/> : <strong>Não informada</strong>}
         <small>{viagem.previsao ? 'Horário de Brasília' : 'Informe a previsão ao editar a viagem.'}</small>
       </section>
+      <button className="btn" onClick={()=>setAuditEntity({entity:"viagem",id:viagem.id})}>Auditoria da viagem</button>
       <ForecastHistory item={viagem}/>
       <div className="cv2-detail-grid"><div><span>Operação</span><Cv2Status value={viagem.situacao} vehicleLinked={Boolean(viagem.placa)} /></div><div><span>Financeiro</span><Cv2FinancialStatus value={viagem.financeiro} /></div><div><span>Motorista</span><b>{viagem.motorista || "—"}</b></div><div><span>KM previsto</span><b>{viagem.km ?? "—"}</b></div><div><span>ANTT / RNTRC</span><b>{viagem.antt || "—"}</b></div><div><span>Celular / CNH</span><b>{[viagem.numeroMotorista, viagem.cnh].filter(Boolean).join(" · ") || "—"}</b></div></div>
       <Cv2TripBilling financeiro={viagem.financeiro} />
       <section className="cv2-erp-link"><div><span>Documento para impressão</span><strong>{viagem.documentoErp ? `${cv2ErpLabel(viagem.documentoErp)} ${viagem.documentoErp.numero}` : "Viagem frota / carta frete não vinculada"}</strong><small>{viagem.documentoErp ? `Empresa ${viagem.documentoErp.empresa}${viagem.documentoErp.serie ? ` · Série ${viagem.documentoErp.serie}` : ""}` : "Consulte o ERP e selecione o documento desta placa."}</small></div><button className="btn primary" onClick={()=>setLinking(true)}>{viagem.documentoErp?"Gerenciar vínculo":"Vincular viagem / carta frete"}</button></section>
       <h3 className="cv2-subtitle">Cargas vinculadas</h3>
-      <div className="cv2-linked-loads">{viagem.cargas.map((carga) => { const hasCte = (carga.documentos || []).some(cv2IsTransportDocument); return <div key={carga.id}><div><strong>{carga.codigo} · {carga.cliente}</strong><span>{carga.origem}/{carga.ufOrigem} → {carga.destino}/{carga.ufDestino}</span><small>{carga.bonificacao ? "Frete bonificado" : `CT-es: ${cv2CteNumbers(carga) || "Nenhum vinculado"}`}</small></div><div className="cv2-linked-statuses"><Cv2Status value={carga.status} /><Cv2FinancialStatus value={carga.financeiro} />{carga.status !== "nao_carregada" && <button className={`btn ${hasCte || carga.bonificacao || carga.status === "aguardando_viagem" ? "" : "primary"}`} onClick={() => onLinkCte(carga)}><Icon name="file" size={13} /> {carga.bonificacao ? "Gerenciar bonificação" : hasCte ? "Gerenciar CT-es" : "Vincular CT-e"}</button>}<Cv2PrintLoadsButton ids={[carga.id]}>Imprimir carga</Cv2PrintLoadsButton>{onDuplicateCarga && <button className="btn" onClick={() => onDuplicateCarga(carga)}>Duplicar carga</button>}</div></div>; })}</div>
+      <div className="cv2-linked-loads">{viagem.cargas.map((carga) => { const hasCte = (carga.documentos || []).some(cv2IsTransportDocument); return <div key={carga.id}><div><strong>{carga.codigo} · {carga.cliente}</strong><span>{carga.origem}/{carga.ufOrigem} → {carga.destino}/{carga.ufDestino}</span><small>{carga.bonificacao ? "Frete bonificado" : `CT-es: ${cv2CteNumbers(carga) || "Nenhum vinculado"}`}</small></div><div className="cv2-linked-statuses"><Cv2Status value={carga.status} /><Cv2FinancialStatus value={carga.financeiro} />{carga.status !== "nao_carregada" && <button className={`btn ${hasCte || carga.bonificacao || carga.status === "aguardando_viagem" ? "" : "primary"}`} onClick={() => onLinkCte(carga)}><Icon name="file" size={13} /> {carga.bonificacao ? "Gerenciar bonificação" : hasCte ? "Gerenciar CT-es" : "Vincular CT-e"}</button>}<button className="btn" onClick={()=>setAuditEntity({entity:"carga",id:carga.id})}>Auditoria da carga</button><button className="btn" onClick={()=>setHistoryCarga(carga)}>Histórico de valores</button><Cv2PrintLoadsButton ids={[carga.id]}>Imprimir carga</Cv2PrintLoadsButton>{onDuplicateCarga && <button className="btn" onClick={() => onDuplicateCarga(carga)}>Duplicar carga</button>}</div></div>; })}</div>
     </div>
     <footer className="cv2-modal-actions"><button className="btn" onClick={onClose}>Fechar</button><Cv2ItineraryButton viagemId={viagem.id} disabled={!viagem.cargas?.length} /><Cv2PrintLoadsButton viagemId={viagem.id} disabled={!viagem.cargas?.length}>Imprimir cargas da viagem</Cv2PrintLoadsButton><button className="btn primary" onClick={() => cv2PrintTrip(viagem)}>Imprimir folha da viagem</button></footer>
   </Cv2Modal>;
@@ -1158,6 +1165,8 @@ const CargasViagensV2 = ({ user, cteRequest }) => {
     const hasCte = carga.documentos.some(cv2IsTransportDocument);
     return <div className="cv2-row-actions">
       <button className="btn" onClick={()=>setModal({type:"forecastHistory",item:carga})}>Acompanhamento</button>
+      <button className="btn" onClick={()=>setModal({type:"audit",entity:"carga",item:carga})}>Auditoria</button>
+      <button className="btn" onClick={()=>setModal({type:"valueHistory",item:carga})}>Histórico de valores</button>
       <button className="btn" disabled={duplicating} onClick={() => openDuplicateCarga(carga)}>Duplicar carga</button>
       {carga.status === "aguardando_viagem" && <button className="btn primary" onClick={() => openViagemForm(carga.id)}>Programar veículo</button>}
       {carga.status !== 'nao_carregada' && <button className={`btn ${hasCte || carga.bonificacao ? "" : "primary"}`} onClick={() => setModal({ type: "cte", item: carga })}>{carga.bonificacao ? "Gerenciar bonificação" : hasCte ? "Gerenciar CT-es" : "Vincular CT-e"}</button>}
@@ -1171,7 +1180,7 @@ const CargasViagensV2 = ({ user, cteRequest }) => {
   };
   return <div className="cv2">
     <Cv2Styles />
-    <header className="cv2-head"><div><span className="cv2-eyebrow">Operação logística</span><h1>Cargas e viagens</h1><p>Acompanhe a operação, a entrega e a quitação financeira em uma única tela.</p></div><div className="cv2-head-actions"><button className="btn" onClick={() => setModal({ type: "quote" })}>Cotação</button><button className="btn" onClick={() => setModal({ type: "carga" })}>+ Nova carga</button><button className="btn primary" onClick={() => openViagemForm()}>+ Nova viagem</button></div></header>
+    <header className="cv2-head"><div><span className="cv2-eyebrow">Operação logística</span><h1>Cargas e viagens</h1><p>Acompanhe a operação, a entrega e a quitação financeira em uma única tela.</p></div><div className="cv2-head-actions"><button className="btn" onClick={()=>setModal({type:"audit",entity:tab==='viagens'?'viagem':'carga'})}>Auditoria</button><button className="btn" onClick={() => setModal({ type: "quote" })}>Cotação</button><button className="btn" onClick={() => setModal({ type: "carga" })}>+ Nova carga</button><button className="btn primary" onClick={() => openViagemForm()}>+ Nova viagem</button></div></header>
     <DriverBoard />
     <div className="cv2-flow"><div><i>1</i><div><b>Cadastre a carga</b><small>Clientes, rota, peso e valor</small></div></div><div><i>2</i><div><b>Vincule o veículo</b><small>Viagem, placa e motorista</small></div></div><div><i>3</i><div><b>Emita o CT-e</b><small>Documento e acompanhamento</small></div></div><div><i>4</i><div><b>Entregue e receba</b><small>Entrega operacional e quitação</small></div></div></div>
     {tab === "cargas" ? <div className="cv2-kpis">
@@ -1228,6 +1237,8 @@ const CargasViagensV2 = ({ user, cteRequest }) => {
     </tbody></table></div>}
     <Cv2Pagination page={page} pageSize={pageSize} total={pageInfo.total} totalPages={pageInfo.totalPages}
       onPage={setPage} onPageSize={(value) => { setPage(1); setPageSize(value); }} />
+    {modal?.type === "audit" && <Cv2Modal wide title="Auditoria de alterações" onClose={()=>setModal(null)}><div className="cv2-modal-body"><OperationHistory entity={modal.entity} id={modal.item?.id}/></div></Cv2Modal>}
+    {modal?.type === "valueHistory" && <Cv2Modal wide title={`Histórico de valores · ${modal.item.codigo}`} onClose={()=>setModal(null)}><div className="cv2-modal-body"><CargaHistoricoValores id={modal.item.id}/></div></Cv2Modal>}
     {modal?.type === "forecastHistory" && <Cv2Modal title={`Acompanhamento ${modal.item.codigo}`} onClose={()=>setModal(null)}><div className="cv2-modal-body"><ForecastHistory item={modal.item}/></div></Cv2Modal>}
     {modal?.type === "notLoaded" && <Cv2Modal title={modal.item.status==="nao_carregada"?`Reabrir ${modal.item.codigo}`:`Não carregada: ${modal.item.codigo}`} onClose={()=>setModal(null)}><NotLoadedForm item={modal.item} onClose={()=>setModal(null)} onSaved={()=>{setModal(null);load(true);}}/></Cv2Modal>}
     {modal?.type === "quote" && <Cv2QuoteModal user={user} sellers={filterOptions.vendedores || []} onClose={() => setModal(null)} />}

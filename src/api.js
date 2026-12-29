@@ -256,6 +256,8 @@ window.RB_API = {
   listCargasV2: (filters = {}) =>
     apiRequest(`/cargas-viagens-v2/cargas${buildQuery(filters)}`),
   getCargaV2: (id) => apiRequest(`/cargas-viagens-v2/cargas/${id}`),
+  operationHistory: (entity,id,before) => apiRequest(`${entity==='despesa'?'/manutencao-plantao/auditoria':`/cargas-viagens-v2/${entity==='viagem'?'viagens':'cargas'}/${id?`${id}/`:''}historico`}${before?`?before=${encodeURIComponent(before)}`:''}`),
+  getCargaHistoricoValores: (id,before) => apiRequest(`/cargas-viagens-v2/cargas/${id}/historico-valores${before?`?before=${encodeURIComponent(before)}`:''}`),
   createCargaV2: (payload) =>
     apiRequest("/cargas-viagens-v2/cargas", {
       method: "POST",

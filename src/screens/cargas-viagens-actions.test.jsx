@@ -7,6 +7,27 @@ async function components(api={}) {
   window.React=React;window.Icon=()=>null;window.RB_API={listCargaResponsaveis:vi.fn(async()=>[{codigo:"1",empresa:"1",nome:"Responsavel ERP"}]),searchCidades:vi.fn(async()=>[]),...api};
   return import('./cargas-viagens-v2.jsx');
 }
+it('consulta auditoria da viagem com usuário, data e campos alterados',async()=>{
+ const history=vi.fn(async()=>({history:[{id:'1',evento:'edit',usuario_login:'operadora',ocorrido_em:'2026-12-29T15:00:00Z',antes:{motorista:'Ana'},depois:{motorista:'Bia'}}],next:null}));
+ const {Cv2TripDetails}=await components({operationHistory:history});
+ render(<Cv2TripDetails viagem={{id:15,numero:'V-15',cargas:[]}} onClose={()=>{}}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Auditoria da viagem'}));
+ await screen.findByText('operadora');
+ expect(screen.getByText('Ana')).toBeTruthy();expect(screen.getByText('Bia')).toBeTruthy();
+ expect(history).toHaveBeenCalledWith('viagem',15);
+});
+it('abre histórico da carga na viagem e volta aos detalhes sem encerrar a viagem',async()=>{
+  const get=vi.fn(async()=>({carga:{valor:'100',criadoPor:'ana'},items:[],next:null}));
+  const {Cv2TripDetails}=await components({getCargaHistoricoValores:get});
+  const close=vi.fn();
+  render(<Cv2TripDetails viagem={{id:1,numero:'V-1',cargas:[{id:10,codigo:'C-10',documentos:[]}]}} onClose={close}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Histórico de valores'}));
+  await screen.findByText(/Nenhuma alteração de valor registrada/);
+  expect(get).toHaveBeenCalledWith(10);
+  fireEvent.click(screen.getByRole('button',{name:'Fechar'}));
+  expect(screen.getByText('Cargas vinculadas')).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+});
 it('remove apenas o CT-e legado 1283, desfaz e salva mantendo orçamento da série O',async()=>{
   const legacy={tipo:'CT-e',numero:'1283',observacoes:'ERP - CT-e O-1283'};
   const budget={tipo:'Orçamento',numero:'1283',empresa:'2',serie:'O'};
